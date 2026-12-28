@@ -639,21 +639,28 @@ export class AshenSanctumWorld {
   }
 
   private addBrokenGothicArch(z: number, halfSpan: number, springY: number): void {
-    // Two curving gothic arch ribs rising from opposite pillars, fractured near the keystone!
-    for (const side of [-1, 1]) {
-      const segs = 4;
-      for (let i = 0; i < segs; i++) {
-        if (side === 1 && i === segs - 1) continue; // Deliberate gothic ruin break!
-        const t = (i + 0.5) / segs;
-        const ax = side * THREE.MathUtils.lerp(halfSpan - 0.3, 0.8, t);
-        const ay = springY + Math.sin(t * Math.PI * 0.55) * 3.1;
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.58, 0.82), this.stoneMat);
-        rib.position.set(ax, ay, z);
-        rib.rotation.z = side * (0.78 - t * 0.52);
-        rib.castShadow = true;
-        this.group.add(rib);
-      }
-    }
+    // Continuous carved stone Gothic arch ribs rooted directly into the pillar capitals!
+    const radius = halfSpan - 0.1;
+    // Left rib rises smoothly across past the apex; right rib fractures cleanly as an ancient ruin
+    const leftArc = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.36, 10, 28, Math.PI * 0.56),
+      this.stoneMat,
+    );
+    leftArc.position.set(0, springY, z);
+    leftArc.rotation.z = Math.PI - Math.PI * 0.56;
+    leftArc.castShadow = true;
+    leftArc.receiveShadow = true;
+    this.group.add(leftArc);
+
+    const rightArc = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.36, 10, 18, Math.PI * 0.32),
+      this.stoneMat,
+    );
+    rightArc.position.set(0, springY, z);
+    rightArc.rotation.z = 0;
+    rightArc.castShadow = true;
+    rightArc.receiveShadow = true;
+    this.group.add(rightArc);
   }
 
   private addFireBrazier(x: number, z: number, withLight: boolean): void {
