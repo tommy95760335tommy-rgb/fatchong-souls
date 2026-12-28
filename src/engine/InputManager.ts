@@ -18,13 +18,15 @@ export class InputManager {
 
   private bufferTimes = new Map<BufferedAction, number>();
   private onToggleControls?: () => void;
+  private onToggleGraphics?: () => void;
   private onPause?: () => void;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    callbacks: { onToggleControls?: () => void; onPause?: () => void },
+    callbacks: { onToggleControls?: () => void; onToggleGraphics?: () => void; onPause?: () => void },
   ) {
     this.onToggleControls = callbacks.onToggleControls;
+    this.onToggleGraphics = callbacks.onToggleGraphics;
     this.onPause = callbacks.onPause;
     this.bindEvents();
   }
@@ -104,6 +106,10 @@ export class InputManager {
       if (!this.active) return;
       if (e.code === 'KeyH' && !e.repeat) {
         this.onToggleControls?.();
+        return;
+      }
+      if (e.code === 'KeyG' && !e.repeat) {
+        this.onToggleGraphics?.();
         return;
       }
       if (e.code === 'Escape' && !e.repeat) {

@@ -46,10 +46,11 @@ def attach(obj, parent, local_loc=(0, 0, 0), local_rot=(0, 0, 0)):
 def make_image_material(
     name: str,
     diffuse_path: str,
-    bump_path: str | None = None,
+    normal_path: str | None = None,
+    rough_path: str | None = None,
     roughness: float = 0.85,
     metallic: float = 0.0,
-    bump_strength: float = 0.18,
+    normal_strength: float = 0.75,
     sheen: float = 0.0,
 ):
     mat = bpy.data.materials.new(name=name)
@@ -70,17 +71,24 @@ def make_image_material(
     img_node.image = img
     nt.links.new(img_node.outputs["Color"], bsdf.inputs["Base Color"])
 
-    if bump_path:
-        b_img_node = nt.nodes.new("ShaderNodeTexImage")
-        b_img = bpy.data.images.load(bump_path)
-        b_img.colorspace_settings.name = "Non-Color"
-        b_img.pack()
-        b_img_node.image = b_img
-        bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = bump_strength
-        bump.inputs["Distance"].default_value = 0.014
-        nt.links.new(b_img_node.outputs["Color"], bump.inputs["Height"])
-        nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    if rough_path and os.path.exists(rough_path):
+        r_img_node = nt.nodes.new("ShaderNodeTexImage")
+        r_img = bpy.data.images.load(rough_path)
+        r_img.colorspace_settings.name = "Non-Color"
+        r_img.pack()
+        r_img_node.image = r_img
+        nt.links.new(r_img_node.outputs["Color"], bsdf.inputs["Roughness"])
+
+    if normal_path and os.path.exists(normal_path):
+        n_img_node = nt.nodes.new("ShaderNodeTexImage")
+        n_img = bpy.data.images.load(normal_path)
+        n_img.colorspace_settings.name = "Non-Color"
+        n_img.pack()
+        n_img_node.image = n_img
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = normal_strength
+        nt.links.new(n_img_node.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
@@ -299,33 +307,46 @@ def build_fatchong():
     mat_fur = make_image_material(
         "FatChong_Fur",
         os.path.join(TEX_DIR, "fatchong_fur.png"),
-        os.path.join(TEX_DIR, "fatchong_fur_bump.png"),
-        roughness=0.92,
-        bump_strength=0.22,
-        sheen=0.65,
+        normal_path=os.path.join(TEX_DIR, "fatchong_fur_normal.png"),
+        roughness=0.90,
+        normal_strength=0.68,
+        sheen=0.72,
     )
     mat_tail = make_image_material(
         "FatChong_TailFur",
         os.path.join(TEX_DIR, "fatchong_tail.png"),
-        os.path.join(TEX_DIR, "fatchong_fur_bump.png"),
-        roughness=0.94,
-        bump_strength=0.28,
-        sheen=0.65,
+        normal_path=os.path.join(TEX_DIR, "fatchong_tail_normal.png"),
+        roughness=0.92,
+        normal_strength=0.75,
+        sheen=0.75,
     )
-    mat_ear_outer = make_pbr_material("Ear_Outer", (0.28, 0.25, 0.25), roughness=0.82)
-    mat_ear_inner = make_pbr_material("Ear_Inner", (0.58, 0.46, 0.47), roughness=0.72)
-    mat_eye = make_pbr_material("Eye_Gloss", (0.012, 0.012, 0.015), roughness=0.03, metallic=0.05)
-    mat_eye_spec = make_pbr_material("Eye_Spec", (1.0, 1.0, 1.0), roughness=0.1, emission=(1, 1, 1), emission_strength=0.7)
-    mat_nose = make_pbr_material("Nose_PinkGrey", (0.60, 0.44, 0.45), roughness=0.55)
-    mat_paw = make_pbr_material("Paw_Skin", (0.68, 0.58, 0.58), roughness=0.68)
+    mat_ear_outer = make_pbr_material("Ear_Outer", (0.28, 0.25, 0.25), roughness=0.80)
+    mat_ear_inner = make_pbr_material("Ear_Inner", (0.58, 0.46, 0.47), roughness=0.70)
+    mat_eye = make_pbr_material("Eye_Gloss", (0.012, 0.012, 0.015), roughness=0.02, metallic=0.08)
+    mat_eye_spec = make_pbr_material("Eye_Spec", (1.0, 1.0, 1.0), roughness=0.08, emission=(1, 1, 1), emission_strength=1.1)
+    mat_nose = make_pbr_material("Nose_PinkGrey", (0.60, 0.44, 0.45), roughness=0.52)
+    mat_paw = make_pbr_material("Paw_Skin", (0.68, 0.58, 0.58), roughness=0.66)
     mat_whisker = make_pbr_material("Whisker_Dark", (0.12, 0.12, 0.13), roughness=0.45)
 
     # Greatsword materials
-    mat_wood = make_image_material("Applewood_Hilt", os.path.join(TEX_DIR, "applewood.png"), roughness=0.78)
-    mat_blade = make_image_material("DarkIron_Blade", os.path.join(TEX_DIR, "dark_iron_moss.png"), roughness=0.40, metallic=0.84)
-    mat_edge = make_pbr_material("Blade_Edge", (0.62, 0.63, 0.66), roughness=0.24, metallic=0.94)
-    mat_ember = make_pbr_material("Ember_Rune", (1.0, 0.45, 0.12), roughness=0.3, emission=(1.0, 0.42, 0.08), emission_strength=4.2)
-    mat_leather = make_pbr_material("Leather_Wrap", (0.16, 0.10, 0.08), roughness=0.86)
+    mat_wood = make_image_material(
+        "Applewood_Hilt",
+        os.path.join(TEX_DIR, "applewood.png"),
+        normal_path=os.path.join(TEX_DIR, "applewood_normal.png"),
+        roughness=0.74,
+        normal_strength=0.85,
+    )
+    mat_blade = make_image_material(
+        "DarkIron_Blade",
+        os.path.join(TEX_DIR, "dark_iron_moss.png"),
+        normal_path=os.path.join(TEX_DIR, "dark_iron_moss_normal.png"),
+        rough_path=os.path.join(TEX_DIR, "dark_iron_moss_rough.png"),
+        metallic=0.88,
+        normal_strength=0.80,
+    )
+    mat_edge = make_pbr_material("Blade_Edge", (0.68, 0.70, 0.74), roughness=0.20, metallic=0.95)
+    mat_ember = make_pbr_material("Ember_Rune", (1.0, 0.45, 0.12), roughness=0.25, emission=(1.0, 0.42, 0.08), emission_strength=6.2)
+    mat_leather = make_pbr_material("Leather_Wrap", (0.16, 0.10, 0.08), roughness=0.84)
 
     # --- Body Pivot (sits snugly right on top of hind feet!) ---
     body_pivot = add_empty("Body_Pivot", (0, 0, 0.04), parent=root)
@@ -622,11 +643,25 @@ def build_boss_gundyr():
     reset_scene()
     root = add_empty("Boss_Root", (0, 0, 0))
 
-    mat_armor = make_image_material("Boss_Armor", os.path.join(TEX_DIR, "dark_iron_moss.png"), roughness=0.42, metallic=0.84)
-    mat_dark = make_pbr_material("Boss_Undercloth", (0.06, 0.06, 0.07), roughness=0.92)
-    mat_antler = make_image_material("Boss_Antler", os.path.join(TEX_DIR, "applewood.png"), roughness=0.86)
-    mat_ember = make_pbr_material("Boss_EmberCore", (1.0, 0.25, 0.05), roughness=0.25, emission=(1.0, 0.28, 0.04), emission_strength=5.0)
-    mat_steel = make_pbr_material("Boss_HalberdSteel", (0.52, 0.54, 0.58), roughness=0.28, metallic=0.94)
+    mat_armor = make_image_material(
+        "Boss_Armor",
+        os.path.join(TEX_DIR, "dark_iron_moss.png"),
+        normal_path=os.path.join(TEX_DIR, "dark_iron_moss_normal.png"),
+        rough_path=os.path.join(TEX_DIR, "dark_iron_moss_rough.png"),
+        metallic=0.86,
+        normal_strength=0.90,
+    )
+    mat_dark = make_pbr_material("Boss_Undercloth", (0.08, 0.06, 0.06), roughness=0.94)
+    mat_cape = make_pbr_material("Boss_Cape", (0.20, 0.06, 0.06), roughness=0.92)
+    mat_antler = make_image_material(
+        "Boss_Antler",
+        os.path.join(TEX_DIR, "applewood.png"),
+        normal_path=os.path.join(TEX_DIR, "applewood_normal.png"),
+        roughness=0.84,
+        normal_strength=0.9,
+    )
+    mat_ember = make_pbr_material("Boss_EmberCore", (1.0, 0.25, 0.05), roughness=0.22, emission=(1.0, 0.28, 0.04), emission_strength=6.8)
+    mat_steel = make_pbr_material("Boss_HalberdSteel", (0.58, 0.60, 0.65), roughness=0.22, metallic=0.95)
 
     # Legs (pure local coords relative to Leg_Pivot!)
     for side, sign in [("L", 1.0), ("R", -1.0)]:
@@ -639,6 +674,11 @@ def build_boss_gundyr():
     # Torso Pivot at waist (z = 1.58)
     torso_pivot = add_empty("Torso_Pivot", (0, 0, 1.58), parent=root)
     create_cylinder("Waist", 0.50, 0.48, loc=(0, 0, 0.18), mat=mat_dark, parent=torso_pivot)
+    # Tattered weathered dark-crimson knight cape draping down Gundyr's back!
+    create_box("Boss_Cape_Main", (1.35, 0.09, 2.35), loc=(0, 0.64, 0.28), rot=(math.radians(11), 0, 0), bevel=0.02, mat=mat_cape, parent=torso_pivot)
+    create_box("Boss_Cape_TailL", (0.42, 0.07, 1.65), loc=(0.56, 0.72, -0.15), rot=(math.radians(15), 0, math.radians(-8)), bevel=0.015, mat=mat_cape, parent=torso_pivot)
+    create_box("Boss_Cape_TailR", (0.42, 0.07, 1.65), loc=(-0.56, 0.72, -0.15), rot=(math.radians(15), 0, math.radians(8)), bevel=0.015, mat=mat_cape, parent=torso_pivot)
+
     for k in range(8):
         a = k * 2 * math.pi / 8
         create_box(
@@ -654,9 +694,9 @@ def build_boss_gundyr():
     # Sculpted Gothic Cuirass & Ribbed Breastplate
     create_cone("Ribcage", 0.54, 0.78, 1.10, loc=(0, 0, 0.78), mat=mat_armor, parent=torso_pivot)
     create_sphere("Chest_Plate", 0.76, loc=(0, -0.06, 0.96), scale=(1.12, 0.78, 0.92), mat=mat_armor, parent=torso_pivot)
-    # Jagged glowing ember chest fissure (3 crisscrossing ember rifts!)
-    create_box("Ember_Scar_Main", (0.12, 0.12, 0.58), loc=(0, -0.60, 0.96), rot=(0, math.radians(14), 0), bevel=0.02, mat=mat_ember, parent=torso_pivot)
-    create_box("Ember_Scar_Cross", (0.38, 0.10, 0.09), loc=(0, -0.61, 1.02), rot=(0, math.radians(-18), 0), bevel=0.02, mat=mat_ember, parent=torso_pivot)
+    # Jagged glowing ember chest fissure
+    create_box("Ember_Scar_Main", (0.12, 0.14, 0.62), loc=(0, -0.60, 0.96), rot=(0, math.radians(14), 0), bevel=0.02, mat=mat_ember, parent=torso_pivot)
+    create_box("Ember_Scar_Cross", (0.42, 0.12, 0.10), loc=(0, -0.61, 1.02), rot=(0, math.radians(-18), 0), bevel=0.02, mat=mat_ember, parent=torso_pivot)
 
     # Massive Layered Gothic Pauldrons
     for side, sign in [("L", 1.0), ("R", -1.0)]:
@@ -685,7 +725,6 @@ def build_boss_gundyr():
     create_box("Helm_Visor", (0.44, 0.24, 0.12), loc=(0, -0.24, 0.36), bevel=0.02, mat=mat_dark, parent=head_pivot)
     for side, sign in [("L", 1.0), ("R", -1.0)]:
         create_sphere(f"BossEye_{side}", 0.048, loc=(sign * 0.11, -0.33, 0.37), mat=mat_ember, parent=head_pivot)
-        # Smooth organic curving stag antlers rooted directly into the helm!
         antler_main = [
             (Vector((sign * 0.18, 0.0, 0.54)), 0.052),
             (Vector((sign * 0.36, 0.03, 0.78)), 0.040),
@@ -706,21 +745,20 @@ def build_boss_gundyr():
         ]
         create_tube(f"AntlerTine2_{side}", antler_tine2, n_rad=8, mat=mat_antler, parent=head_pivot)
 
-    # Left Arm (pure local coords from LeftArm_Pivot)
+    # Left Arm
     left_arm = add_empty("LeftArm_Pivot", (0.98, 0, 1.12), parent=torso_pivot)
     create_cylinder("LeftUpperArm", 0.19, 0.80, loc=(0.06, 0, -0.36), rot=(0, math.radians(-8), 0), mat=mat_armor, parent=left_arm)
     create_sphere("LeftElbow", 0.19, loc=(0.11, 0, -0.76), mat=mat_armor, parent=left_arm)
     create_cylinder("LeftForearm", 0.17, 0.76, loc=(0.11, -0.18, -1.08), rot=(math.radians(28), 0, 0), mat=mat_armor, parent=left_arm)
     create_sphere("LeftGauntlet", 0.21, loc=(0.11, -0.36, -1.42), mat=mat_armor, parent=left_arm)
 
-    # Right Arm Pivot + Giant 4.6m Poleaxe / Halberd gripped cleanly in Right Gauntlet!
+    # Right Arm + Giant 4.6m Poleaxe / Halberd
     right_arm = add_empty("RightArm_Pivot", (-0.98, 0, 1.12), parent=torso_pivot)
     create_cylinder("RightUpperArm", 0.19, 0.80, loc=(-0.06, 0, -0.36), rot=(0, math.radians(8), 0), mat=mat_armor, parent=right_arm)
     create_sphere("RightElbow", 0.19, loc=(-0.11, 0, -0.76), mat=mat_armor, parent=right_arm)
     create_cylinder("RightForearm", 0.17, 0.76, loc=(-0.11, -0.20, -1.06), rot=(math.radians(32), 0, 0), mat=mat_armor, parent=right_arm)
     create_sphere("RightGauntlet", 0.22, loc=(-0.11, -0.40, -1.38), mat=mat_armor, parent=right_arm)
 
-    # Halberd anchored right in the Right Gauntlet, towering menacingly upward & forward!
     halberd = add_empty(
         "Halberd_Pivot",
         loc=(-0.11, -0.40, -1.38),
@@ -747,9 +785,16 @@ def build_boss_gundyr():
 def build_hollow_soldier():
     reset_scene()
     root = add_empty("Hollow_Root", (0, 0, 0))
-    mat_iron = make_image_material("Hollow_Iron", os.path.join(TEX_DIR, "dark_iron_moss.png"), roughness=0.66, metallic=0.60)
-    mat_cloth = make_pbr_material("Hollow_Cloth", (0.13, 0.12, 0.10), roughness=0.95)
-    mat_eye = make_pbr_material("Hollow_Eye", (1.0, 0.65, 0.22), emission=(1.0, 0.60, 0.18), emission_strength=3.2)
+    mat_iron = make_image_material(
+        "Hollow_Iron",
+        os.path.join(TEX_DIR, "dark_iron_moss.png"),
+        normal_path=os.path.join(TEX_DIR, "dark_iron_moss_normal.png"),
+        rough_path=os.path.join(TEX_DIR, "dark_iron_moss_rough.png"),
+        metallic=0.72,
+        normal_strength=0.85,
+    )
+    mat_cloth = make_pbr_material("Hollow_Cloth", (0.14, 0.12, 0.10), roughness=0.95)
+    mat_eye = make_pbr_material("Hollow_Eye", (1.0, 0.65, 0.22), emission=(1.0, 0.60, 0.18), emission_strength=4.5)
 
     for side, sign in [("L", 1.0), ("R", -1.0)]:
         create_cylinder(f"HLeg_{side}", 0.11, 0.92, loc=(sign * 0.20, 0, 0.48), mat=mat_cloth, parent=root)
@@ -783,10 +828,17 @@ def build_hollow_soldier():
 def build_bonfire():
     reset_scene()
     root = add_empty("Bonfire_Root", (0, 0, 0))
-    mat_stone = make_image_material("Basin_Stone", os.path.join(TEX_DIR, "dark_iron_moss.png"), roughness=0.88, metallic=0.1)
-    mat_ash = make_pbr_material("Volcanic_Ash", (0.28, 0.27, 0.26), roughness=0.98)
-    mat_ember = make_pbr_material("Bonfire_Ember", (1.0, 0.36, 0.05), roughness=0.4, emission=(1.0, 0.38, 0.06), emission_strength=4.5)
-    mat_sword = make_pbr_material("Coiled_Sword", (0.18, 0.17, 0.17), roughness=0.38, metallic=0.88)
+    mat_stone = make_image_material(
+        "Basin_Stone",
+        os.path.join(TEX_DIR, "dark_iron_moss.png"),
+        normal_path=os.path.join(TEX_DIR, "dark_iron_moss_normal.png"),
+        roughness=0.86,
+        metallic=0.14,
+        normal_strength=0.95,
+    )
+    mat_ash = make_pbr_material("Volcanic_Ash", (0.30, 0.29, 0.28), roughness=0.98)
+    mat_ember = make_pbr_material("Bonfire_Ember", (1.0, 0.36, 0.05), roughness=0.35, emission=(1.0, 0.38, 0.06), emission_strength=6.8)
+    mat_sword = make_pbr_material("Coiled_Sword", (0.22, 0.21, 0.22), roughness=0.30, metallic=0.92)
 
     create_cylinder("Basin_Base", 0.92, 0.24, loc=(0, 0, 0.12), verts=12, mat=mat_stone, parent=root)
     for k in range(12):

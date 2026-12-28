@@ -1,6 +1,10 @@
 import './style.css';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { InputManager } from './engine/InputManager';
 import { CameraRig, LockableTarget } from './engine/CameraRig';
 import { AshenSanctumWorld } from './world/AshenSanctumWorld';
@@ -16,27 +20,85 @@ async function loadGltf(loader: GLTFLoader, url: string): Promise<THREE.Group> {
   return gltf.scene;
 }
 
+/**
+ * Generates a procedural Moonlit Gothic Cathedral HDR IBL environment map via PMREMGenerator.
+ * Gives metallic armor, forged blades, wet cobblestones, and FatChong's glossy eyes rich reflections!
+ */
+function buildGothicEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0c121e);
+
+  // Cool silver moonlight overhead panel
+  const moonPanel = new THREE.Mesh(
+    new THREE.SphereGeometry(6, 16, 12),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.8, 3.6) }),
+  );
+  moonPanel.position.set(8, 20, -28);
+  envScene.add(moonPanel);
+
+  // Warm bonfire / brazier amber bounce panels on lower flanks
+  const emberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.5, 0.55) });
+  const emberL = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 2), emberMat);
+  emberL.position.set(-16, 3, 6);
+  envScene.add(emberL);
+  const emberR = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 2), emberMat);
+  emberR.position.set(16, 3, -6);
+  envScene.add(emberR);
+
+  // Subtle cool stone sky ring
+  const skyRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(28, 28, 12, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.45, 0.62), side: THREE.BackSide }),
+  );
+  skyRing.position.y = 8;
+  envScene.add(skyRing);
+
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return rt.texture;
+}
+
 async function boot(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const startBtn = document.getElementById('btn-start') as HTMLButtonElement;
   const hud = new HudController();
   const sound = new SoundEngine();
 
-  // Renderer
+  // High-quality WebGL2 PBR Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.18;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 180);
+  scene.environment = buildGothicEnvironmentMap(renderer);
+  scene.environmentIntensity = 0.85;
+
+  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 220);
   const cameraRig = new CameraRig(camera);
   const vfx = new VfxSystem(scene);
 
-  // Load all Blender-built .glb models in parallel
+  // Post-processing: RenderPass -> Cinematic Ember UnrealBloomPass -> ACES OutputPass
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.46, // tasteful cinematic ember glow
+    0.45, // smooth halo radius
+    0.84, // only bright embers, moon, fire, and sword runes bloom
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+
+  let highQualityBloom = true;
+
+  // Load all Blender-built PBR .glb models in parallel
   const loader = new GLTFLoader();
   const [fatchongModel, bossModel, hollowModelA, hollowModelB, bonfireModel] = await Promise.all([
     loadGltf(loader, './models/fatchong.glb'),
@@ -114,6 +176,7 @@ async function boot(): Promise<void> {
     sound,
     () => {
       world.setBossPhase2Atmosphere(true);
+      bloomPass.strength = 0.62;
       hud.showBanner('bonfire', 'ASH AWAKENED', '古達釋放體內餘燼黑霧', 2100);
     },
     (souls) => {
@@ -121,6 +184,7 @@ async function boot(): Promise<void> {
       bossFightActive = false;
       world.fogGateCleared = true;
       world.setBossPhase2Atmosphere(false);
+      bloomPass.strength = 0.46;
       slowMoTimer = 1.15;
       lockedTarget = null;
       hud.showBanner('victory', 'HEIR OF ASH DESTROYED', '灰燼審判者已擊敗 · 獲得 3,000 餘燼之魂', 3800);
@@ -133,6 +197,16 @@ async function boot(): Promise<void> {
   // Input Manager
   const input = new InputManager(canvas, {
     onToggleControls: () => hud.toggleControlsPanel(),
+    onToggleGraphics: () => {
+      highQualityBloom = !highQualityBloom;
+      renderer.setPixelRatio(highQualityBloom ? Math.min(window.devicePixelRatio, 2) : 1);
+      hud.showBanner(
+        'bonfire',
+        highQualityBloom ? 'ULTRA QUALITY' : 'PERFORMANCE MODE',
+        highQualityBloom ? '高畫質 PBR 光影 + 餘燼 Bloom 已開啟' : '效能模式已開啟（關閉後處理 Bloom）',
+        1400,
+      );
+    },
     onPause: () => {
       if (!gameStarted) return;
       paused = !paused;
@@ -158,7 +232,17 @@ async function boot(): Promise<void> {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.setSize(window.innerWidth, window.innerHeight);
   });
+
+  const renderFrame = (): void => {
+    if (highQualityBloom) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
+  };
 
   // Lock-on Target Finder
   const toggleLockOn = (): void => {
@@ -188,6 +272,7 @@ async function boot(): Promise<void> {
     respawnTimer = -1;
     bossFightActive = false;
     world.setBossPhase2Atmosphere(false);
+    bloomPass.strength = 0.46;
     const dest = world.bonfireLit ? bonfireSpawnPoint : spawnPoint;
     player.respawnAt(dest);
     cameraRig.yaw = 0;
@@ -247,40 +332,37 @@ async function boot(): Promise<void> {
 
   const tick = (now: number) => {
     requestAnimationFrame(tick);
-    let rawDt = Math.min(0.05, (now - lastTime) / 1000);
+    const rawDt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     const elapsed = now / 1000;
 
-    // On title screen: slow majestic orbit around FatChong standing at the Awakening Dais!
+    // On title screen: slow majestic orbit showcasing FatChong with the moonlit gothic cathedral behind!
     if (paused) {
-      const orbitA = Math.sin(elapsed * 0.32) * 0.65;
+      const orbitA = Math.sin(elapsed * 0.30) * 0.52;
       camera.position.set(
-        player.position.x + Math.sin(orbitA) * 3.8,
-        player.position.y + 1.55,
-        player.position.z - Math.cos(orbitA) * 3.8,
+        player.position.x + Math.sin(orbitA) * 3.4,
+        player.position.y + 1.38,
+        player.position.z - Math.cos(orbitA) * 3.4,
       );
       camera.lookAt(player.position.x, player.position.y + 0.72, player.position.z);
       world.update(elapsed, false);
       vfx.update(rawDt, elapsed);
-      renderer.render(scene, camera);
+      renderFrame();
       return;
     }
 
-    // Hitstop freeze frame for juicy Souls melee feel
     if (hitstopTimer > 0) {
       hitstopTimer -= rawDt;
-      renderer.render(scene, camera);
+      renderFrame();
       return;
     }
 
-    // Victory slow-mo
     let dt = rawDt;
     if (slowMoTimer > 0) {
       slowMoTimer -= rawDt;
       dt *= 0.28;
     }
 
-    // Handle Death Respawn Countdown
     if (respawnTimer > 0) {
       respawnTimer -= rawDt;
       if (respawnTimer <= 0) {
@@ -288,7 +370,6 @@ async function boot(): Promise<void> {
       }
     }
 
-    // Lock-on input & auto-release
     if (input.consumeAction('lockOn')) {
       toggleLockOn();
     }
@@ -298,20 +379,16 @@ async function boot(): Promise<void> {
       }
     }
 
-    // Update Player
     const resolveCol = (pos: THREE.Vector3, r: number) => world.resolveCollision(pos, r, bossFightActive);
     player.update(dt, elapsed, input, cameraRig, lockedTarget, resolveCol);
 
-    // Trigger boss fight automatically if player somehow steps deep into arena
     if (!bossFightActive && boss.isAlive() && player.position.z < -27.5) {
       bossFightActive = true;
       boss.engage();
     }
 
-    // Check Interactions
     checkInteractions();
 
-    // Update Enemies & Player Hitboxes
     for (const enemy of enemies) {
       if (enemy.checkPlayerHit(player.hitbox)) {
         hitstopTimer = player.hitbox.heavy ? 0.055 : 0.036;
@@ -319,7 +396,6 @@ async function boot(): Promise<void> {
       }
       enemy.update(dt, elapsed, player.position, player.state !== 'dead', resolveCol);
 
-      // Floating HP bar for injured living hollows
       if (enemy.isAlive() && enemy.hp < enemy.maxHp) {
         enemy.getPosition(tempBarPos).y += 2.35;
         const scr = cameraRig.projectToScreen(tempBarPos);
@@ -329,7 +405,6 @@ async function boot(): Promise<void> {
       }
     }
 
-    // Update Boss & Player Hitbox
     const bossHit = boss.checkPlayerHit(player.hitbox);
     if (bossHit.hit) {
       hitstopTimer = player.hitbox.heavy ? 0.065 : 0.042;
@@ -338,20 +413,17 @@ async function boot(): Promise<void> {
     }
     boss.update(dt, elapsed, player.position, player.state !== 'dead', resolveCol);
 
-    // Bonfire ambient flame sparks
     bonfireParticleTimer += dt;
-    if (bonfireParticleTimer >= (world.bonfireLit ? 0.09 : 0.32)) {
+    if (bonfireParticleTimer >= (world.bonfireLit ? 0.08 : 0.28)) {
       bonfireParticleTimer = 0;
       vfx.spawnBonfireAmbient(world.bonfirePos);
     }
 
-    // Update World, VFX, Camera
     world.update(elapsed, bossFightActive);
     vfx.update(dt, elapsed);
     const { dx, dy } = input.consumeMouseDelta();
     cameraRig.update(dt, player.position, dx, dy, lockedTarget);
 
-    // Update HUD
     hud.updateVitals(
       rawDt,
       player.hp,
@@ -373,7 +445,7 @@ async function boot(): Promise<void> {
       hud.updateLockOnReticle(null);
     }
 
-    renderer.render(scene, camera);
+    renderFrame();
   };
 
   requestAnimationFrame(tick);

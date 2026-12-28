@@ -94,8 +94,9 @@ export class FatChongPlayer {
   private dustTick = 0;
   private runPhase = 0;
 
-  // Glowing golden slash arc mesh visible during attacks
+  // Glowing golden fiery slash arc mesh + dynamic ember light on greatsword
   private readonly slashArc: THREE.Mesh;
+  private readonly swordEmberLight: THREE.PointLight;
 
   public readonly hitbox: PlayerAttackHitbox = {
     active: false,
@@ -132,10 +133,30 @@ export class FatChongPlayer {
 
     this.group.add(modelRoot);
 
-    // Subtle ember slash arc VFX attached to player
-    const arcGeo = new THREE.RingGeometry(1.15, 2.35, 28, 1, -Math.PI * 0.55, Math.PI * 1.1);
+    // Subtle warm ember light radiating off FatChong's greatsword rune onto its fur!
+    this.swordEmberLight = new THREE.PointLight(0xff8c36, 1.35, 6.5, 1.6);
+    this.swordEmberLight.position.set(0.15, 1.05, 0.55);
+    this.group.add(this.swordEmberLight);
+
+    // Gradient fiery slash arc VFX attached to player
+    const arcGeo = new THREE.RingGeometry(1.05, 2.45, 36, 1, -Math.PI * 0.58, Math.PI * 1.16);
+    const slashCanvas = document.createElement('canvas');
+    slashCanvas.width = 128;
+    slashCanvas.height = 128;
+    const sCtx = slashCanvas.getContext('2d')!;
+    const grad = sCtx.createRadialGradient(64, 64, 24, 64, 64, 64);
+    grad.addColorStop(0.0, 'rgba(255,100,20,0.0)');
+    grad.addColorStop(0.55, 'rgba(255,130,36,0.55)');
+    grad.addColorStop(0.84, 'rgba(255,232,165,0.98)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    sCtx.fillStyle = grad;
+    sCtx.fillRect(0, 0, 128, 128);
+    const slashTex = new THREE.CanvasTexture(slashCanvas);
+    slashTex.colorSpace = THREE.SRGBColorSpace;
+
     const arcMat = new THREE.MeshBasicMaterial({
-      color: 0xffa042,
+      map: slashTex,
+      color: 0xffb85c,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -601,6 +622,9 @@ export class FatChongPlayer {
       // Subtle breathing sway on the oversized greatsword
       this.swordHolder.rotation.z = Math.sin(time * 2.2) * 0.025;
     }
+    const flare =
+      this.state === 'weaponArt' ? 4.2 : this.state === 'heavy' || this.state === 'light3' ? 2.6 : 1.35;
+    this.swordEmberLight.intensity = flare + Math.sin(time * 7.5) * 0.2;
 
     // Expressive ear wiggle & fluffy tail swish!
     if (el && er) {

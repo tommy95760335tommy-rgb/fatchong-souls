@@ -1,55 +1,87 @@
 import * as THREE from 'three';
 
-interface Particle {
-  mesh: THREE.Mesh;
+interface SpriteParticle {
+  sprite: THREE.Sprite;
   vel: THREE.Vector3;
   life: number;
   maxLife: number;
   gravity: number;
   startScale: number;
   endScale: number;
+  maxOpacity: number;
 }
 
 interface Shockwave {
   mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
   life: number;
   maxLife: number;
   maxRadius: number;
 }
 
 export class VfxSystem {
-  private readonly particles: Particle[] = [];
+  private readonly particles: SpriteParticle[] = [];
   private readonly shockwaves: Shockwave[] = [];
   private readonly ambientEmbers: THREE.Points;
   private readonly ambientPositions: Float32Array;
   private readonly ambientSpeeds: Float32Array;
 
-  private readonly sphereGeo = new THREE.SphereGeometry(0.11, 6, 6);
-  private readonly ringGeo = new THREE.RingGeometry(0.76, 1.0, 32);
+  private readonly glowTex: THREE.CanvasTexture;
+  private readonly smokeTex: THREE.CanvasTexture;
+  private readonly ringGeo = new THREE.PlaneGeometry(2, 2);
 
   constructor(private readonly scene: THREE.Scene) {
-    // Atmospheric drifting ash & golden embers across the Ashen Sanctum
-    const count = 260;
+    this.glowTex = this.createRadialSpriteTexture(true);
+    this.smokeTex = this.createRadialSpriteTexture(false);
+
+    // Atmospheric drifting glowing embers across the Ashen Sanctum
+    const count = 340;
     this.ambientPositions = new Float32Array(count * 3);
     this.ambientSpeeds = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      this.ambientPositions[i * 3] = (Math.random() - 0.5) * 65;
-      this.ambientPositions[i * 3 + 1] = Math.random() * 14;
-      this.ambientPositions[i * 3 + 2] = 14 - Math.random() * 88;
-      this.ambientSpeeds[i] = 0.25 + Math.random() * 0.65;
+      this.ambientPositions[i * 3] = (Math.random() - 0.5) * 68;
+      this.ambientPositions[i * 3 + 1] = Math.random() * 15;
+      this.ambientPositions[i * 3 + 2] = 15 - Math.random() * 92;
+      this.ambientSpeeds[i] = 0.28 + Math.random() * 0.72;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.ambientPositions, 3));
     const mat = new THREE.PointsMaterial({
-      color: 0xffa04a,
-      size: 0.13,
+      map: this.glowTex,
+      color: 0xffa64d,
+      size: 0.34,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.85,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.ambientEmbers = new THREE.Points(geo, mat);
     this.scene.add(this.ambientEmbers);
+  }
+
+  private createRadialSpriteTexture(brightCore: boolean): THREE.CanvasTexture {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const cx = size / 2;
+    const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
+    if (brightCore) {
+      grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      grad.addColorStop(0.24, 'rgba(255,240,210,0.85)');
+      grad.addColorStop(0.55, 'rgba(255,170,90,0.28)');
+      grad.addColorStop(1.0, 'rgba(255,120,40,0.0)');
+    } else {
+      grad.addColorStop(0.0, 'rgba(235,230,222,0.58)');
+      grad.addColorStop(0.45, 'rgba(205,198,188,0.28)');
+      grad.addColorStop(1.0, 'rgba(180,175,168,0.0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
 
   private spawn(
@@ -60,153 +92,185 @@ export class VfxSystem {
     startScale: number,
     endScale: number,
     gravity = -4.5,
-    additive = false,
+    additive = true,
+    maxOpacity = 0.92,
   ): void {
-    const mat = new THREE.MeshBasicMaterial({
+    const mat = new THREE.SpriteMaterial({
+      map: additive ? this.glowTex : this.smokeTex,
       color,
       transparent: true,
-      opacity: 0.9,
+      opacity: maxOpacity,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      depthWrite: !additive,
+      depthWrite: false,
     });
-    const mesh = new THREE.Mesh(this.sphereGeo, mat);
-    mesh.position.copy(pos);
-    mesh.scale.setScalar(startScale);
-    this.scene.add(mesh);
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(pos);
+    sprite.scale.setScalar(startScale);
+    this.scene.add(sprite);
     this.particles.push({
-      mesh,
+      sprite,
       vel,
       life: maxLife,
       maxLife,
       gravity,
       startScale,
       endScale,
+      maxOpacity,
     });
   }
 
   public spawnDustBathRoll(origin: THREE.Vector3): void {
-    // Volcanic bath ash puffs + tiny golden ember flecks!
+    // Soft billowing volcanic bath-ash wisps + tiny golden ember flecks!
     for (let i = 0; i < 6; i++) {
-      const p = origin.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.18 + Math.random() * 0.25, (Math.random() - 0.5) * 0.6));
-      const v = new THREE.Vector3((Math.random() - 0.5) * 2.2, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 2.2);
+      const p = origin.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.65, 0.22 + Math.random() * 0.24, (Math.random() - 0.5) * 0.65));
+      const v = new THREE.Vector3((Math.random() - 0.5) * 1.9, 0.7 + Math.random() * 1.3, (Math.random() - 0.5) * 1.9);
       const isEmber = i === 0;
-      this.spawn(p, v, isEmber ? 0xff9b3d : 0xc8c3ba, isEmber ? 0.55 : 0.48, isEmber ? 0.45 : 1.1, isEmber ? 0.1 : 2.3, -1.2, isEmber);
+      this.spawn(
+        p,
+        v,
+        isEmber ? 0xffaa44 : 0xd2ccc2,
+        isEmber ? 0.58 : 0.62,
+        isEmber ? 0.28 : 0.65,
+        isEmber ? 0.05 : 1.75,
+        isEmber ? -1.0 : -0.6,
+        isEmber,
+        isEmber ? 0.95 : 0.62,
+      );
     }
   }
 
   public spawnHitSparks(pos: THREE.Vector3, heavy = false): void {
-    const count = heavy ? 18 : 11;
+    const count = heavy ? 22 : 14;
     for (let i = 0; i < count; i++) {
       const v = new THREE.Vector3(
-        (Math.random() - 0.5) * (heavy ? 8.5 : 5.5),
-        1.5 + Math.random() * (heavy ? 5.2 : 3.5),
-        (Math.random() - 0.5) * (heavy ? 8.5 : 5.5),
+        (Math.random() - 0.5) * (heavy ? 9.5 : 6.0),
+        1.8 + Math.random() * (heavy ? 5.6 : 3.6),
+        (Math.random() - 0.5) * (heavy ? 9.5 : 6.0),
       );
-      const col = i % 3 === 0 ? 0xffe4a0 : 0xff6e24;
-      this.spawn(pos, v, col, 0.35 + Math.random() * 0.25, heavy ? 0.9 : 0.6, 0.05, -9.8, true);
+      const col = i % 3 === 0 ? 0xfff0c2 : 0xff7b28;
+      this.spawn(pos, v, col, 0.36 + Math.random() * 0.28, heavy ? 0.52 : 0.34, 0.04, -10.5, true, 1.0);
     }
   }
 
   public spawnBloodImpact(pos: THREE.Vector3): void {
-    for (let i = 0; i < 10; i++) {
-      const v = new THREE.Vector3((Math.random() - 0.5) * 4.5, 1.2 + Math.random() * 2.8, (Math.random() - 0.5) * 4.5);
-      this.spawn(pos, v, 0x991616, 0.38 + Math.random() * 0.2, 0.75, 0.12, -8.5, false);
+    for (let i = 0; i < 12; i++) {
+      const v = new THREE.Vector3((Math.random() - 0.5) * 4.6, 1.3 + Math.random() * 2.8, (Math.random() - 0.5) * 4.6);
+      this.spawn(pos, v, 0xb81a1a, 0.42 + Math.random() * 0.2, 0.42, 0.14, -8.5, false, 0.85);
     }
   }
 
   public spawnEstusHeal(pos: THREE.Vector3): void {
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const p = pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.55, 0.25 + Math.random() * 0.5, Math.sin(a) * 0.55));
-      const v = new THREE.Vector3(-Math.cos(a) * 0.4, 2.0 + Math.random() * 1.4, -Math.sin(a) * 0.4);
-      this.spawn(p, v, i % 2 === 0 ? 0xf5c85b : 0xffe99e, 0.75, 0.65, 0.08, 0.5, true);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const p = pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.58, 0.22 + Math.random() * 0.5, Math.sin(a) * 0.58));
+      const v = new THREE.Vector3(-Math.cos(a) * 0.35, 2.2 + Math.random() * 1.4, -Math.sin(a) * 0.35);
+      this.spawn(p, v, i % 2 === 0 ? 0xffd466 : 0xfff3ba, 0.82, 0.42, 0.05, 0.45, true, 0.95);
     }
   }
 
   public spawnBonfireBurst(pos: THREE.Vector3): void {
-    for (let i = 0; i < 24; i++) {
-      const v = new THREE.Vector3((Math.random() - 0.5) * 3.5, 2.2 + Math.random() * 4.2, (Math.random() - 0.5) * 3.5);
-      this.spawn(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), v, i % 2 === 0 ? 0xff9a33 : 0xffe07d, 0.9 + Math.random() * 0.5, 0.9, 0.05, 0.4, true);
+    for (let i = 0; i < 28; i++) {
+      const v = new THREE.Vector3((Math.random() - 0.5) * 3.8, 2.4 + Math.random() * 4.5, (Math.random() - 0.5) * 3.8);
+      this.spawn(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), v, i % 2 === 0 ? 0xff9d36 : 0xffe891, 0.95 + Math.random() * 0.5, 0.58, 0.04, 0.35, true, 1.0);
     }
-    this.spawnShockwave(pos, 4.5, 0xff9d3b, 0.75);
+    this.spawnShockwave(pos, 5.2, 0xffa63d, 0.78);
   }
 
   public spawnBossDeathBurst(pos: THREE.Vector3): void {
-    for (let i = 0; i < 42; i++) {
-      const p = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.8, Math.random() * 3.4, (Math.random() - 0.5) * 1.8));
-      const v = new THREE.Vector3((Math.random() - 0.5) * 4.8, 1.5 + Math.random() * 4.8, (Math.random() - 0.5) * 4.8);
-      this.spawn(p, v, i % 3 === 0 ? 0xffe59e : 0xff7729, 1.2 + Math.random() * 0.9, 1.1, 0.04, 0.6, true);
+    for (let i = 0; i < 48; i++) {
+      const p = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.0, Math.random() * 3.6, (Math.random() - 0.5) * 2.0));
+      const v = new THREE.Vector3((Math.random() - 0.5) * 5.2, 1.8 + Math.random() * 5.2, (Math.random() - 0.5) * 5.2);
+      this.spawn(p, v, i % 3 === 0 ? 0xffedb0 : 0xff7b28, 1.3 + Math.random() * 0.9, 0.72, 0.04, 0.65, true, 1.0);
     }
-    this.spawnShockwave(pos, 9.5, 0xf2ba5c, 1.1);
+    this.spawnShockwave(pos, 10.5, 0xffc668, 1.15);
   }
 
-  public spawnShockwave(pos: THREE.Vector3, maxRadius: number, color = 0xff6e24, duration = 0.55): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color,
+  public spawnShockwave(pos: THREE.Vector3, maxRadius: number, color = 0xff6e24, duration = 0.58): void {
+    const mat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.85,
+      depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
-      depthWrite: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(color) },
+        uProgress: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uProgress;
+        varying vec2 vUv;
+        void main() {
+          float dist = length(vUv - 0.5) * 2.0;
+          float ring = smoothstep(0.68, 0.90, dist) * smoothstep(1.0, 0.92, dist);
+          float glow = smoothstep(0.42, 0.90, dist) * smoothstep(1.0, 0.88, dist) * 0.45;
+          float fade = pow(1.0 - uProgress, 1.4);
+          vec3 col = mix(uColor, vec3(1.0, 0.95, 0.8), ring * 0.55) * 1.8;
+          gl_FragColor = vec4(col, (ring + glow) * fade);
+        }
+      `,
     });
     const mesh = new THREE.Mesh(this.ringGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(pos.x, pos.y + 0.12, pos.z);
-    mesh.scale.setScalar(0.3);
+    mesh.position.set(pos.x, pos.y + 0.14, pos.z);
+    mesh.scale.setScalar(0.35);
     this.scene.add(mesh);
-    this.shockwaves.push({ mesh, life: duration, maxLife: duration, maxRadius });
+    this.shockwaves.push({ mesh, mat, life: duration, maxLife: duration, maxRadius });
   }
 
   public spawnBonfireAmbient(pos: THREE.Vector3): void {
-    const p = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.35, (Math.random() - 0.5) * 0.45));
-    const v = new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.4 + Math.random() * 1.1, (Math.random() - 0.5) * 0.4);
-    this.spawn(p, v, Math.random() > 0.4 ? 0xff7d24 : 0xffd269, 0.75 + Math.random() * 0.4, 0.65, 0.05, 0.6, true);
+    const p = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.48, 0.42, (Math.random() - 0.5) * 0.48));
+    const v = new THREE.Vector3((Math.random() - 0.5) * 0.45, 1.55 + Math.random() * 1.25, (Math.random() - 0.5) * 0.45);
+    this.spawn(p, v, Math.random() > 0.38 ? 0xff8224 : 0xffe07d, 0.82 + Math.random() * 0.45, 0.34, 0.03, 0.55, true, 0.95);
   }
 
   public update(dt: number, time: number): void {
-    // Drift ambient embers gently upward and sideways
     for (let i = 0; i < this.ambientSpeeds.length; i++) {
       const idx = i * 3;
-      this.ambientPositions[idx] += Math.sin(time * 0.6 + i) * dt * 0.28;
+      this.ambientPositions[idx] += Math.sin(time * 0.65 + i) * dt * 0.32;
       this.ambientPositions[idx + 1] += this.ambientSpeeds[i] * dt;
-      if (this.ambientPositions[idx + 1] > 14) {
+      if (this.ambientPositions[idx + 1] > 15) {
         this.ambientPositions[idx + 1] = 0.1;
       }
     }
     this.ambientEmbers.geometry.attributes.position.needsUpdate = true;
 
-    // Update active burst particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
+        this.scene.remove(p.sprite);
+        p.sprite.material.dispose();
         this.particles.splice(i, 1);
         continue;
       }
       p.vel.y += p.gravity * dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
+      p.sprite.position.addScaledVector(p.vel, dt);
       const t = 1 - p.life / p.maxLife;
       const sc = THREE.MathUtils.lerp(p.startScale, p.endScale, t);
-      p.mesh.scale.setScalar(sc);
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.9;
+      p.sprite.scale.setScalar(sc);
+      p.sprite.material.opacity = Math.pow(1 - t, 1.2) * p.maxOpacity;
     }
 
-    // Update shockwave rings
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const s = this.shockwaves[i];
       s.life -= dt;
       if (s.life <= 0) {
         this.scene.remove(s.mesh);
-        (s.mesh.material as THREE.Material).dispose();
+        s.mat.dispose();
         this.shockwaves.splice(i, 1);
         continue;
       }
       const t = 1 - s.life / s.maxLife;
       const eased = 1 - Math.pow(1 - t, 3);
-      s.mesh.scale.setScalar(0.3 + eased * s.maxRadius);
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85;
+      s.mesh.scale.setScalar(0.35 + eased * s.maxRadius);
+      s.mat.uniforms.uProgress.value = t;
     }
   }
 }
