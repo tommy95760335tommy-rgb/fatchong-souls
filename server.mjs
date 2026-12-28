@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const isImmutable = urlPath.startsWith('/assets/') || ext === '.glb';
+    const isImmutable = urlPath.startsWith('/assets/');
 
     res.writeHead(200, {
       'Content-Type': contentType,

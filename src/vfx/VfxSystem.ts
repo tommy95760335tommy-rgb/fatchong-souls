@@ -210,7 +210,7 @@ export class VfxSystem {
           float dist = length(vUv - 0.5) * 2.0;
           float ring = smoothstep(0.68, 0.90, dist) * smoothstep(1.0, 0.92, dist);
           float glow = smoothstep(0.42, 0.90, dist) * smoothstep(1.0, 0.88, dist) * 0.45;
-          float fade = pow(1.0 - uProgress, 1.4);
+          float fade = pow(max(1.0 - uProgress, 0.0001), 1.4);
           vec3 col = mix(uColor, vec3(1.0, 0.95, 0.8), ring * 0.55) * 1.8;
           gl_FragColor = vec4(col, (ring + glow) * fade);
         }

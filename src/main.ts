@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { InputManager } from './engine/InputManager';
@@ -17,6 +18,18 @@ import { HudController } from './ui/HudController';
 
 async function loadGltf(loader: GLTFLoader, url: string): Promise<THREE.Group> {
   const gltf = await loader.loadAsync(url);
+  // Prevent HalfFloat GGX roughness^4 underflow NaN on Apple Silicon / Metal GPUs
+  gltf.scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      const std = m as THREE.MeshStandardMaterial;
+      if (std && typeof std.roughness === 'number' && std.roughness < 0.08) {
+        std.roughness = 0.08;
+      }
+    }
+  });
   return gltf.scene;
 }
 
@@ -84,14 +97,36 @@ async function boot(): Promise<void> {
   const cameraRig = new CameraRig(camera);
   const vfx = new VfxSystem(scene);
 
-  // Post-processing: RenderPass -> Cinematic Ember UnrealBloomPass -> ACES OutputPass
+  // Post-processing: RenderPass -> NaN/Inf Sanitizer -> Ember UnrealBloomPass -> ACES OutputPass
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  const sanitizePass = new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      varying vec2 vUv;
+      float clean(float x) {
+        return (x >= 0.0 && x <= 16.0) ? x : (x > 16.0 ? 16.0 : 0.0);
+      }
+      void main() {
+        vec4 c = texture2D(tDiffuse, vUv);
+        gl_FragColor = vec4(clean(c.r), clean(c.g), clean(c.b), 1.0);
+      }
+    `,
+  });
+  composer.addPass(sanitizePass);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.46, // tasteful cinematic ember glow
-    0.45, // smooth halo radius
-    0.84, // only bright embers, moon, fire, and sword runes bloom
+    0.44, // tasteful cinematic ember glow
+    0.42, // smooth halo radius
+    0.85, // only bright embers, moon, fire, and sword runes bloom
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -101,11 +136,11 @@ async function boot(): Promise<void> {
   // Load all Blender-built PBR .glb models in parallel
   const loader = new GLTFLoader();
   const [fatchongModel, bossModel, hollowModelA, hollowModelB, bonfireModel] = await Promise.all([
-    loadGltf(loader, './models/fatchong.glb'),
-    loadGltf(loader, './models/boss_gundyr.glb'),
-    loadGltf(loader, './models/hollow_soldier.glb'),
-    loadGltf(loader, './models/hollow_soldier.glb'),
-    loadGltf(loader, './models/bonfire.glb'),
+    loadGltf(loader, './models/fatchong.glb?v=2'),
+    loadGltf(loader, './models/boss_gundyr.glb?v=2'),
+    loadGltf(loader, './models/hollow_soldier.glb?v=2'),
+    loadGltf(loader, './models/hollow_soldier.glb?v=2'),
+    loadGltf(loader, './models/bonfire.glb?v=2'),
   ]);
 
   // Build World

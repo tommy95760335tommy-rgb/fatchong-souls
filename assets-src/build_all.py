@@ -309,16 +309,16 @@ def build_fatchong():
         os.path.join(TEX_DIR, "fatchong_fur.png"),
         normal_path=os.path.join(TEX_DIR, "fatchong_fur_normal.png"),
         roughness=0.90,
-        normal_strength=0.68,
-        sheen=0.72,
+        normal_strength=0.65,
+        sheen=0.0,
     )
     mat_tail = make_image_material(
         "FatChong_TailFur",
         os.path.join(TEX_DIR, "fatchong_tail.png"),
         normal_path=os.path.join(TEX_DIR, "fatchong_tail_normal.png"),
         roughness=0.92,
-        normal_strength=0.75,
-        sheen=0.75,
+        normal_strength=0.70,
+        sheen=0.0,
     )
     mat_ear_outer = make_pbr_material("Ear_Outer", (0.28, 0.25, 0.25), roughness=0.80)
     mat_ear_inner = make_pbr_material("Ear_Inner", (0.58, 0.46, 0.47), roughness=0.70)
@@ -632,7 +632,7 @@ def build_fatchong():
     render_preview(os.path.join(OUT_RENDERS, "fatchong_back.png"), cam_loc=(-1.55, 2.35, 1.10), look_at=(0.0, 0.05, 0.62))
 
     out_path = os.path.join(OUT_MODELS, "fatchong.glb")
-    bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_yup=True, export_tangents=True)
     print("Exported:", out_path)
 
 

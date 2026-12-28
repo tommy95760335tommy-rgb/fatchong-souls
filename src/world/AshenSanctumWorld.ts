@@ -305,7 +305,7 @@ export class AshenSanctumWorld {
           float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
           vec3 zenith = mix(vec3(0.035, 0.052, 0.095), vec3(0.11, 0.03, 0.03), uPhase2 * 0.55);
           vec3 horizon = mix(vec3(0.11, 0.145, 0.21), vec3(0.24, 0.09, 0.07), uPhase2 * 0.55);
-          vec3 col = mix(horizon, zenith, pow(clamp(d.y * 1.45, 0.0, 1.0), 0.72));
+          vec3 col = mix(horizon, zenith, pow(max(clamp(d.y * 1.45, 0.0, 1.0), 0.0001), 0.72));
 
           // Soft drifting gothic clouds
           vec2 cloudUv = d.xz / (max(d.y, 0.14) + 0.22) * 1.5 + vec2(uTime * 0.012, uTime * 0.005);
@@ -317,7 +317,7 @@ export class AshenSanctumWorld {
           vec3 moonDir = normalize(vec3(0.16, 0.32, -0.93));
           float mDot = dot(d, moonDir);
           float moonDisc = smoothstep(0.9942, 0.9960, mDot);
-          float moonHalo = pow(max(mDot, 0.0), 36.0) * 0.55 + pow(max(mDot, 0.0), 6.0) * 0.18;
+          float moonHalo = pow(max(mDot, 0.0001), 36.0) * 0.55 + pow(max(mDot, 0.0001), 6.0) * 0.18;
           vec3 moonColor = mix(vec3(0.88, 0.92, 1.0), vec3(1.0, 0.55, 0.35), uPhase2 * 0.65);
           col += moonColor * moonHalo;
           col = mix(col, moonColor * 1.65, moonDisc);
