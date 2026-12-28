@@ -25,15 +25,15 @@ export class AshenSanctumWorld {
   private readonly darkWoodMat: THREE.MeshStandardMaterial;
 
   constructor(scene: THREE.Scene, bonfireModel: THREE.Object3D) {
-    // Atmosphere: moonlit ash-blue fog
-    scene.background = new THREE.Color(0x0d1016);
-    scene.fog = new THREE.FogExp2(0x0f131b, 0.022);
+    // Atmosphere: moonlit ash-blue fog with crisp foreground readability
+    scene.background = new THREE.Color(0x111621);
+    scene.fog = new THREE.FogExp2(0x131924, 0.0145);
 
-    // Lighting rig: cool moonlight + soft bounce + warm bonfire + boss arena rim
-    const hemi = new THREE.HemisphereLight(0x7c92b8, 0x26201a, 0.72);
+    // Lighting rig: cool moonlight + soft bounce + warm bonfire + colonnade torches
+    const hemi = new THREE.HemisphereLight(0x9bb4db, 0x3b3228, 1.05);
     scene.add(hemi);
 
-    const moon = new THREE.DirectionalLight(0xc2d4f0, 1.45);
+    const moon = new THREE.DirectionalLight(0xd2e2fa, 1.75);
     moon.position.set(18, 34, 14);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
@@ -47,10 +47,16 @@ export class AshenSanctumWorld {
     moon.shadow.bias = -0.0005;
     scene.add(moon);
 
-    // Subtle warm fill light following sanctum walkway so FatChong's fur always reads crisply
-    const rim = new THREE.DirectionalLight(0xe0a268, 0.45);
-    rim.position.set(-16, 12, -30);
+    // Warm rim & colonnade torchlight accents so pillars, Hollows, and Fog Gate stand out dramatically
+    const rim = new THREE.DirectionalLight(0xe6aa6e, 0.65);
+    rim.position.set(-16, 14, -30);
     scene.add(rim);
+
+    for (const tz of [-6, -18]) {
+      const torch = new THREE.PointLight(0xff8e3c, 3.2, 20, 1.3);
+      torch.position.set(0, 3.6, tz);
+      scene.add(torch);
+    }
 
     // Procedural weathered cobblestone & ash ground texture
     const groundTex = this.createStoneFloorTexture();

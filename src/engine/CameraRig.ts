@@ -9,8 +9,8 @@ export interface LockableTarget {
 }
 
 export class CameraRig {
-  public yaw = Math.PI; // Facing -Z down the cathedral walkway initially
-  public pitch = 0.30;
+  public yaw = 0; // Camera sits at +Z behind FatChong, looking straight down -Z toward the Bonfire & Boss Arena
+  public pitch = 0.28;
   public distance = 5.0;
 
   private readonly currentPos = new THREE.Vector3(0, 3, 6);

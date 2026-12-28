@@ -190,7 +190,7 @@ async function boot(): Promise<void> {
     world.setBossPhase2Atmosphere(false);
     const dest = world.bonfireLit ? bonfireSpawnPoint : spawnPoint;
     player.respawnAt(dest);
-    cameraRig.yaw = Math.PI;
+    cameraRig.yaw = 0;
     cameraRig.snapTo(player.position);
     enemies.forEach((e) => e.reset());
     if (boss.isAlive()) {
