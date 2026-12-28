@@ -42,18 +42,18 @@ function buildGothicEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.Texture
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0c121e);
+  envScene.background = new THREE.Color(0x141518);
 
-  // Cool silver moonlight overhead panel
-  const moonPanel = new THREE.Mesh(
-    new THREE.SphereGeometry(6, 16, 12),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.8, 3.6) }),
+  // Pale tarnished-gold Ashen Eclipse overhead panel
+  const eclipsePanel = new THREE.Mesh(
+    new THREE.SphereGeometry(6.5, 16, 12),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.05, 1.55) }),
   );
-  moonPanel.position.set(8, 20, -28);
-  envScene.add(moonPanel);
+  eclipsePanel.position.set(8, 20, -28);
+  envScene.add(eclipsePanel);
 
-  // Warm bonfire / brazier amber bounce panels on lower flanks
-  const emberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.5, 0.55) });
+  // Warm bonfire / brazier ember bounce panels on lower flanks
+  const emberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 1.45, 0.45) });
   const emberL = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 2), emberMat);
   emberL.position.set(-16, 3, 6);
   envScene.add(emberL);
@@ -61,10 +61,10 @@ function buildGothicEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.Texture
   emberR.position.set(16, 3, -6);
   envScene.add(emberR);
 
-  // Subtle cool stone sky ring
+  // Desaturated overcast ash-slate sky ring
   const skyRing = new THREE.Mesh(
     new THREE.CylinderGeometry(28, 28, 12, 24, 1, true),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.45, 0.62), side: THREE.BackSide }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.36, 0.37, 0.40), side: THREE.BackSide }),
   );
   skyRing.position.y = 8;
   envScene.add(skyRing);
@@ -87,17 +87,17 @@ async function boot(): Promise<void> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.12;
 
   const scene = new THREE.Scene();
   scene.environment = buildGothicEnvironmentMap(renderer);
-  scene.environmentIntensity = 0.85;
+  scene.environmentIntensity = 0.82;
 
   const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 220);
   const cameraRig = new CameraRig(camera);
   const vfx = new VfxSystem(scene);
 
-  // Post-processing: RenderPass -> NaN/Inf Sanitizer -> Ember UnrealBloomPass -> ACES OutputPass
+  // Post-processing: RenderPass -> NaN Sanitizer -> Ember Bloom -> DS3 Filmic Grade -> ACES Output
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const sanitizePass = new ShaderPass({
@@ -124,23 +124,77 @@ async function boot(): Promise<void> {
   composer.addPass(sanitizePass);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.44, // tasteful cinematic ember glow
-    0.42, // smooth halo radius
-    0.85, // only bright embers, moon, fire, and sword runes bloom
+    0.42, // tasteful Dark Souls ember glow
+    0.45, // soft smoky halo radius
+    0.84, // only bright embers, eclipse corona, fire, and sword runes bloom
   );
   composer.addPass(bloomPass);
+
+  // NaN-safe Dark Souls 3 Filmic Color Grading + Vignette + Subtle Film Grain
+  const ds3GradePass = new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float uTime;
+      varying vec2 vUv;
+
+      float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      void main() {
+        vec3 col = max(texture2D(tDiffuse, vUv).rgb, vec3(0.0));
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+
+        // Preserve fiery orange/red ember saturation while desaturating cold/neutral midtones (DS3 look!)
+        float warmth = clamp((col.r - col.b) * 2.2, 0.0, 1.0);
+        float sat = mix(0.76, 1.08, warmth);
+        col = mix(vec3(luma), col, sat);
+
+        // Split-tone: cool ash-slate shadows, aged pale-ochre parchment highlights
+        vec3 shadowTint = vec3(0.95, 0.98, 1.03);
+        vec3 highTint = vec3(1.04, 1.00, 0.93);
+        float hiWeight = smoothstep(0.18, 0.88, luma);
+        col *= mix(shadowTint, highTint, hiWeight);
+
+        // Subtle gothic edge vignette
+        vec2 centered = vUv - 0.5;
+        float vig = smoothstep(0.92, 0.24, length(centered));
+        col *= mix(0.68, 1.0, vig);
+
+        // Ultra-fine filmic grain
+        float grain = (hash12(vUv * 512.0 + fract(uTime * 17.0)) - 0.5) * 0.016;
+        col = max(col + vec3(grain), vec3(0.0));
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  composer.addPass(ds3GradePass);
   composer.addPass(new OutputPass());
 
   let highQualityBloom = true;
 
-  // Load all Blender-built PBR .glb models in parallel
+  // Load all Blender-built PBR .glb models in parallel (v3: DS3 outfits & armor overhaul!)
   const loader = new GLTFLoader();
   const [fatchongModel, bossModel, hollowModelA, hollowModelB, bonfireModel] = await Promise.all([
-    loadGltf(loader, './models/fatchong.glb?v=2'),
-    loadGltf(loader, './models/boss_gundyr.glb?v=2'),
-    loadGltf(loader, './models/hollow_soldier.glb?v=2'),
-    loadGltf(loader, './models/hollow_soldier.glb?v=2'),
-    loadGltf(loader, './models/bonfire.glb?v=2'),
+    loadGltf(loader, './models/fatchong.glb?v=3'),
+    loadGltf(loader, './models/boss_gundyr.glb?v=3'),
+    loadGltf(loader, './models/hollow_soldier.glb?v=3'),
+    loadGltf(loader, './models/hollow_soldier.glb?v=3'),
+    loadGltf(loader, './models/bonfire.glb?v=3'),
   ]);
 
   // Build World
@@ -238,8 +292,17 @@ async function boot(): Promise<void> {
       hud.showBanner(
         'bonfire',
         highQualityBloom ? 'ULTRA QUALITY' : 'PERFORMANCE MODE',
-        highQualityBloom ? '高畫質 PBR 光影 + 餘燼 Bloom 已開啟' : '效能模式已開啟（關閉後處理 Bloom）',
+        highQualityBloom ? '高畫質 PBR 光影 + DS3 電影濾鏡已開啟' : '效能模式已開啟（關閉後處理濾鏡）',
         1400,
+      );
+    },
+    onToggleOutfit: () => {
+      const equipped = player.toggleOutfit();
+      hud.showBanner(
+        'bonfire',
+        equipped ? 'ASHEN KNIGHT ATTIRE' : 'CLASSIC FATCHONG',
+        equipped ? '已裝備灰燼騎士披風與肩甲（按 C 隨時切換）' : '已切換回原裝裸毛 FatChong（按 C 隨時切換）',
+        1500,
       );
     },
     onPause: () => {
@@ -271,8 +334,9 @@ async function boot(): Promise<void> {
     bloomPass.setSize(window.innerWidth, window.innerHeight);
   });
 
-  const renderFrame = (): void => {
+  const renderFrame = (elapsed = 0): void => {
     if (highQualityBloom) {
+      ds3GradePass.uniforms.uTime.value = elapsed;
       composer.render();
     } else {
       renderer.render(scene, camera);
@@ -382,13 +446,13 @@ async function boot(): Promise<void> {
       camera.lookAt(player.position.x, player.position.y + 0.72, player.position.z);
       world.update(elapsed, false);
       vfx.update(rawDt, elapsed);
-      renderFrame();
+      renderFrame(elapsed);
       return;
     }
 
     if (hitstopTimer > 0) {
       hitstopTimer -= rawDt;
-      renderFrame();
+      renderFrame(elapsed);
       return;
     }
 
@@ -480,7 +544,7 @@ async function boot(): Promise<void> {
       hud.updateLockOnReticle(null);
     }
 
-    renderFrame();
+    renderFrame(elapsed);
   };
 
   requestAnimationFrame(tick);

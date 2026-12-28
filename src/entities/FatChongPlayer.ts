@@ -82,6 +82,8 @@ export class FatChongPlayer {
   private swordHolder: THREE.Object3D | null = null;
   private footLPivot: THREE.Object3D | null = null;
   private footRPivot: THREE.Object3D | null = null;
+  private outfitPivot: THREE.Object3D | null = null;
+  public outfitEnabled = true;
 
   private readonly rollDir = new THREE.Vector3(0, 0, -1);
   private readonly moveVec = new THREE.Vector3();
@@ -129,6 +131,7 @@ export class FatChongPlayer {
       if (obj.name === 'Greatsword_Holder') this.swordHolder = obj;
       if (obj.name === 'Foot_L_Pivot') this.footLPivot = obj;
       if (obj.name === 'Foot_R_Pivot') this.footRPivot = obj;
+      if (obj.name === 'Outfit_Pivot') this.outfitPivot = obj;
     });
 
     this.group.add(modelRoot);
@@ -194,6 +197,14 @@ export class FatChongPlayer {
     this.stamina = this.maxStamina;
     this.flasks = this.maxFlasks;
     this.vfx.spawnEstusHeal(this.position);
+  }
+
+  public toggleOutfit(): boolean {
+    this.outfitEnabled = !this.outfitEnabled;
+    if (this.outfitPivot) {
+      this.outfitPivot.visible = this.outfitEnabled;
+    }
+    return this.outfitEnabled;
   }
 
   public takeDamage(amount: number, attackerPos: THREE.Vector3, heavyHit = false): boolean {
