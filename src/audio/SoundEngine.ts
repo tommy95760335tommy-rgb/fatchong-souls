@@ -87,36 +87,53 @@ export class SoundEngine {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
 
-    // Low thud
+    // 1. Deep meaty sub-bass punch (greatsword weight!)
     const osc = this.ctx.createOscillator();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(heavy ? 135 : 175, now);
-    osc.frequency.exponentialRampToValueAtTime(34, now + (heavy ? 0.24 : 0.14));
+    osc.frequency.setValueAtTime(heavy ? 118 : 155, now);
+    osc.frequency.exponentialRampToValueAtTime(26, now + (heavy ? 0.30 : 0.18));
 
     const gOsc = this.ctx.createGain();
-    gOsc.gain.setValueAtTime(heavy ? 0.8 : 0.55, now);
-    gOsc.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.26 : 0.16));
+    gOsc.gain.setValueAtTime(heavy ? 1.05 : 0.72, now);
+    gOsc.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.32 : 0.20));
 
     osc.connect(gOsc);
     gOsc.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.28);
+    osc.stop(now + 0.34);
 
-    // Metallic clang burst
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this.noiseBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'highpass';
-    bp.frequency.value = heavy ? 1100 : 1600;
-    const gNoise = this.ctx.createGain();
-    gNoise.gain.setValueAtTime(heavy ? 0.48 : 0.30, now);
-    gNoise.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    // 2. Crunchy mid-band armor/flesh cleave transient
+    const crunch = this.ctx.createBufferSource();
+    crunch.buffer = this.noiseBuffer;
+    const bpMid = this.ctx.createBiquadFilter();
+    bpMid.type = 'bandpass';
+    bpMid.frequency.setValueAtTime(heavy ? 720 : 980, now);
+    bpMid.frequency.exponentialRampToValueAtTime(260, now + (heavy ? 0.20 : 0.12));
+    bpMid.Q.value = 1.4;
+    const gMid = this.ctx.createGain();
+    gMid.gain.setValueAtTime(heavy ? 0.78 : 0.48, now);
+    gMid.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.22 : 0.14));
+    crunch.connect(bpMid);
+    bpMid.connect(gMid);
+    gMid.connect(this.masterGain);
+    crunch.start(now);
+    crunch.stop(now + 0.24);
 
-    noise.connect(bp);
-    bp.connect(gNoise);
-    gNoise.connect(this.masterGain);
-    noise.start(now);
-    noise.stop(now + 0.16);
+    // 3. Sharp metallic blade-on-iron clang harmonics
+    const clangFreqs = heavy ? [920, 1860, 2940] : [1320, 2480];
+    for (const f of clangFreqs) {
+      const mOsc = this.ctx.createOscillator();
+      mOsc.type = 'sawtooth';
+      mOsc.frequency.setValueAtTime(f, now);
+      mOsc.frequency.exponentialRampToValueAtTime(f * 0.84, now + (heavy ? 0.19 : 0.12));
+      const mGain = this.ctx.createGain();
+      mGain.gain.setValueAtTime(heavy ? 0.11 : 0.075, now);
+      mGain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.20 : 0.13));
+      mOsc.connect(mGain);
+      mGain.connect(this.masterGain);
+      mOsc.start(now);
+      mOsc.stop(now + 0.22);
+    }
   }
 
   public playGuardClang(): void {

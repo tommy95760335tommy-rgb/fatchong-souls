@@ -19,11 +19,34 @@ export class CameraRig {
   private readonly desiredLook = new THREE.Vector3();
   private readonly tempVec = new THREE.Vector3();
   private shakeTrauma = 0;
+  private fovKick = 0;
+  private readonly baseFov = 54;
 
   constructor(public readonly camera: THREE.PerspectiveCamera) {}
 
   public addShake(amount: number): void {
     this.shakeTrauma = Math.min(1.0, this.shakeTrauma + amount);
+  }
+
+  public addImpactKick(degrees: number): void {
+    this.fovKick = Math.min(6.0, this.fovKick + degrees);
+  }
+
+  /** Keep micro-shaking the camera dynamically during hitstop freeze frames! */
+  public updateHitstopShake(rawDt: number): void {
+    this.camera.position.copy(this.currentPos);
+    if (this.shakeTrauma > 0.001) {
+      const mag = this.shakeTrauma * this.shakeTrauma * 0.42;
+      this.camera.position.x += (Math.random() * 2 - 1) * mag;
+      this.camera.position.y += (Math.random() * 2 - 1) * mag;
+      this.camera.position.z += (Math.random() * 2 - 1) * mag;
+      this.shakeTrauma = Math.max(0, this.shakeTrauma - rawDt * 1.1);
+    }
+    if (this.fovKick > 0.01) {
+      this.camera.fov = this.baseFov - this.fovKick;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.lookAt(this.currentLook);
   }
 
   public snapTo(playerPos: THREE.Vector3): void {
@@ -100,11 +123,19 @@ export class CameraRig {
 
     this.camera.position.copy(this.currentPos);
     if (this.shakeTrauma > 0.001) {
-      const mag = this.shakeTrauma * this.shakeTrauma * 0.34;
+      const mag = this.shakeTrauma * this.shakeTrauma * 0.40;
       this.camera.position.x += (Math.random() * 2 - 1) * mag;
       this.camera.position.y += (Math.random() * 2 - 1) * mag;
       this.camera.position.z += (Math.random() * 2 - 1) * mag;
-      this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.4);
+      this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.6);
+    }
+    if (this.fovKick > 0.01) {
+      this.fovKick = Math.max(0, this.fovKick - dt * 16.0);
+      this.camera.fov = this.baseFov - this.fovKick;
+      this.camera.updateProjectionMatrix();
+    } else if (Math.abs(this.camera.fov - this.baseFov) > 0.01) {
+      this.camera.fov = this.baseFov;
+      this.camera.updateProjectionMatrix();
     }
     this.camera.lookAt(this.currentLook);
   }

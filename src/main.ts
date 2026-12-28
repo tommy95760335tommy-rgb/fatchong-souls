@@ -452,6 +452,8 @@ async function boot(): Promise<void> {
 
     if (hitstopTimer > 0) {
       hitstopTimer -= rawDt;
+      // Keep camera micro-shuddering & impact flash alive during the freeze frame!
+      cameraRig.updateHitstopShake(rawDt);
       renderFrame(elapsed);
       return;
     }
@@ -489,9 +491,18 @@ async function boot(): Promise<void> {
     checkInteractions();
 
     for (const enemy of enemies) {
-      if (enemy.checkPlayerHit(player.hitbox)) {
-        hitstopTimer = player.hitbox.heavy ? 0.055 : 0.036;
-        cameraRig.addShake(player.hitbox.heavy ? 0.34 : 0.18);
+      const hitRes = enemy.checkPlayerHit(player.hitbox);
+      if (hitRes.hit) {
+        if (hitRes.killed) {
+          hitstopTimer = Math.max(hitstopTimer, 0.145);
+          cameraRig.addShake(0.62);
+          cameraRig.addImpactKick(4.2);
+          slowMoTimer = Math.max(slowMoTimer, 0.18);
+        } else {
+          hitstopTimer = Math.max(hitstopTimer, player.hitbox.heavy ? 0.120 : 0.080);
+          cameraRig.addShake(player.hitbox.heavy ? 0.50 : 0.28);
+          cameraRig.addImpactKick(player.hitbox.heavy ? 3.4 : 1.8);
+        }
       }
       enemy.update(dt, elapsed, player.position, player.state !== 'dead', resolveCol);
 
@@ -506,8 +517,15 @@ async function boot(): Promise<void> {
 
     const bossHit = boss.checkPlayerHit(player.hitbox);
     if (bossHit.hit) {
-      hitstopTimer = player.hitbox.heavy ? 0.065 : 0.042;
-      cameraRig.addShake(player.hitbox.heavy ? 0.42 : 0.24);
+      if (bossHit.killed || bossHit.poiseBroken) {
+        hitstopTimer = Math.max(hitstopTimer, 0.155);
+        cameraRig.addShake(0.70);
+        cameraRig.addImpactKick(4.6);
+      } else {
+        hitstopTimer = Math.max(hitstopTimer, player.hitbox.heavy ? 0.130 : 0.085);
+        cameraRig.addShake(player.hitbox.heavy ? 0.56 : 0.32);
+        cameraRig.addImpactKick(player.hitbox.heavy ? 3.8 : 2.0);
+      }
       hud.registerBossHit(bossHit.dmg);
     }
     boss.update(dt, elapsed, player.position, player.state !== 'dead', resolveCol);

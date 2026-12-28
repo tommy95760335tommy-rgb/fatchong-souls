@@ -29,10 +29,17 @@ export class VfxSystem {
   private readonly glowTex: THREE.CanvasTexture;
   private readonly smokeTex: THREE.CanvasTexture;
   private readonly ringGeo = new THREE.PlaneGeometry(2, 2);
+  private readonly impactFlashLight: THREE.PointLight;
+  private impactFlashTimer = 0;
+  private impactFlashPeak = 0;
 
   constructor(private readonly scene: THREE.Scene) {
     this.glowTex = this.createRadialSpriteTexture(true);
     this.smokeTex = this.createRadialSpriteTexture(false);
+
+    // Instant dynamic strike-flash light illuminating armor & stone floor on melee connect!
+    this.impactFlashLight = new THREE.PointLight(0xffc978, 0, 12, 1.6);
+    this.scene.add(this.impactFlashLight);
 
     // Atmospheric drifting glowing embers across the Ashen Sanctum
     const count = 340;
@@ -152,6 +159,65 @@ export class VfxSystem {
     }
   }
 
+  /** High-impact Souls melee strike: dynamic flash light + core flare + directional sparks + blood mist + shockwave */
+  public spawnMeleeImpact(pos: THREE.Vector3, hitDir: THREE.Vector3, heavy = false): void {
+    const dir = hitDir.lengthSq() > 0.001 ? hitDir.clone().normalize() : new THREE.Vector3(0, 0, -1);
+
+    // 1. Instant bright strike-flash light illuminating enemy armor & flagstones
+    this.impactFlashLight.position.copy(pos);
+    this.impactFlashPeak = heavy ? 14.0 : 8.5;
+    this.impactFlashLight.intensity = this.impactFlashPeak;
+    this.impactFlashLight.color.setHex(heavy ? 0xffb354 : 0xffe0a8);
+    this.impactFlashTimer = heavy ? 0.17 : 0.12;
+
+    // 2. Crisp white-gold core contact flash sprite right on impact point
+    this.spawn(
+      pos.clone(),
+      new THREE.Vector3(0, 0.3, 0),
+      0xfff6dc,
+      heavy ? 0.18 : 0.12,
+      heavy ? 2.1 : 1.35,
+      0.15,
+      0,
+      true,
+      1.0,
+    );
+
+    // 3. Directional high-velocity metallic sparks spraying along the blade cut!
+    const sparkCount = heavy ? 30 : 18;
+    for (let i = 0; i < sparkCount; i++) {
+      const spread = heavy ? 6.8 : 4.6;
+      const forwardBoost = (heavy ? 6.5 : 4.2) * (0.4 + Math.random() * 0.9);
+      const v = new THREE.Vector3(
+        dir.x * forwardBoost + (Math.random() - 0.5) * spread,
+        1.5 + Math.random() * (heavy ? 6.2 : 4.0),
+        dir.z * forwardBoost + (Math.random() - 0.5) * spread,
+      );
+      const col = i % 3 === 0 ? 0xfff5d4 : i % 2 === 0 ? 0xff9232 : 0xff5a18;
+      this.spawn(pos, v, col, 0.28 + Math.random() * 0.30, heavy ? 0.58 : 0.38, 0.03, -12.5, true, 1.0);
+    }
+
+    // 4. Visceral dark-crimson blood / ashen-mist spray away from impact
+    const bloodCount = heavy ? 16 : 9;
+    for (let i = 0; i < bloodCount; i++) {
+      const v = new THREE.Vector3(
+        dir.x * (2.6 + Math.random() * 3.8) + (Math.random() - 0.5) * 3.4,
+        1.0 + Math.random() * 2.8,
+        dir.z * (2.6 + Math.random() * 3.8) + (Math.random() - 0.5) * 3.4,
+      );
+      const col = i % 3 === 0 ? 0x5c0c0c : 0xa61616;
+      this.spawn(pos, v, col, 0.36 + Math.random() * 0.24, heavy ? 0.56 : 0.38, heavy ? 0.95 : 0.65, -7.8, false, 0.88);
+    }
+
+    // 5. Crisp expanding impact shockwave ring
+    this.spawnShockwave(
+      new THREE.Vector3(pos.x, Math.max(0.16, pos.y * 0.15), pos.z),
+      heavy ? 3.8 : 2.1,
+      heavy ? 0xff8c30 : 0xffd28a,
+      heavy ? 0.36 : 0.24,
+    );
+  }
+
   public spawnBloodImpact(pos: THREE.Vector3): void {
     for (let i = 0; i < 12; i++) {
       const v = new THREE.Vector3((Math.random() - 0.5) * 4.6, 1.3 + Math.random() * 2.8, (Math.random() - 0.5) * 4.6);
@@ -231,6 +297,14 @@ export class VfxSystem {
   }
 
   public update(dt: number, time: number): void {
+    if (this.impactFlashTimer > 0) {
+      this.impactFlashTimer = Math.max(0, this.impactFlashTimer - dt);
+      const frac = this.impactFlashTimer / 0.17;
+      this.impactFlashLight.intensity = this.impactFlashPeak * Math.min(1, frac * frac);
+    } else if (this.impactFlashLight.intensity > 0) {
+      this.impactFlashLight.intensity = 0;
+    }
+
     for (let i = 0; i < this.ambientSpeeds.length; i++) {
       const idx = i * 3;
       this.ambientPositions[idx] += Math.sin(time * 0.65 + i) * dt * 0.32;

@@ -47,6 +47,8 @@ export class BossGundyr implements LockableTarget {
   private rightArmPivot: THREE.Object3D | null = null;
   private leftArmPivot: THREE.Object3D | null = null;
   private emberMaterials: THREE.MeshStandardMaterial[] = [];
+  private flashMaterials: { mat: THREE.MeshStandardMaterial; origEmissive: THREE.Color; origIntensity: number }[] = [];
+  private hitFlashTimer = 0;
 
   constructor(
     modelRoot: THREE.Object3D,
@@ -69,6 +71,12 @@ export class BossGundyr implements LockableTarget {
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mat && mat.name && mat.name.includes('Boss_EmberCore')) {
           this.emberMaterials.push(mat);
+        } else if (mat && mat.emissive) {
+          this.flashMaterials.push({
+            mat,
+            origEmissive: mat.emissive.clone(),
+            origIntensity: mat.emissiveIntensity ?? 1,
+          });
         }
       }
       if (o.name === 'Torso_Pivot') this.torsoPivot = o;
@@ -112,6 +120,11 @@ export class BossGundyr implements LockableTarget {
     this.staggerAccum = 0;
     this.lastHitSwingId = -1;
     this.attackCooldown = 0.8;
+    this.hitFlashTimer = 0;
+    for (const f of this.flashMaterials) {
+      f.mat.emissive.copy(f.origEmissive);
+      f.mat.emissiveIntensity = f.origIntensity;
+    }
     this.group.visible = true;
     this.group.position.copy(this.position);
     this.group.rotation.set(0, 0, 0);
@@ -120,9 +133,9 @@ export class BossGundyr implements LockableTarget {
     }
   }
 
-  public checkPlayerHit(hitbox: PlayerAttackHitbox): { hit: boolean; dmg: number } {
-    if (!this.isAlive() || !hitbox.active) return { hit: false, dmg: 0 };
-    if (this.lastHitSwingId === hitbox.swingId) return { hit: false, dmg: 0 };
+  public checkPlayerHit(hitbox: PlayerAttackHitbox): { hit: boolean; dmg: number; poiseBroken: boolean; killed: boolean } {
+    if (!this.isAlive() || !hitbox.active) return { hit: false, dmg: 0, poiseBroken: false, killed: false };
+    if (this.lastHitSwingId === hitbox.swingId) return { hit: false, dmg: 0, poiseBroken: false, killed: false };
 
     const dx = this.position.x - hitbox.center.x;
     const dz = this.position.z - hitbox.center.z;
@@ -137,14 +150,23 @@ export class BossGundyr implements LockableTarget {
       this.staggerAccum += hitbox.stagger;
 
       this.sound.playHitImpact(hitbox.heavy);
-      this.vfx.spawnHitSparks(this.position.clone().add(new THREE.Vector3(0, 2.0, 0)), hitbox.heavy);
+      const hitDir = new THREE.Vector3(dx, 0, dz);
+      this.vfx.spawnMeleeImpact(this.position.clone().add(new THREE.Vector3(0, 1.95, 0)), hitDir, hitbox.heavy);
+      this.hitFlashTimer = hitbox.heavy ? 0.15 : 0.11;
+      for (const f of this.flashMaterials) {
+        f.mat.emissive.setHex(hitbox.heavy ? 0xff9b38 : 0xffdfad);
+        f.mat.emissiveIntensity = hitbox.heavy ? 1.55 : 1.05;
+      }
 
-      if (this.hp <= 0) {
+      let poiseBroken = false;
+      const killed = this.hp <= 0;
+
+      if (killed) {
         this.state = 'dead';
         this.stateTimer = 0;
         this.sound.playCeremonyBell('victory');
         this.vfx.spawnBossDeathBurst(this.position);
-        this.onShake(0.8);
+        this.onShake(0.85);
         this.onDefeated(this.soulReward);
       } else if (!this.phase2 && this.hp <= this.maxHp * 0.55 && this.state !== 'phase2Roar') {
         this.phase2 = true;
@@ -154,7 +176,7 @@ export class BossGundyr implements LockableTarget {
         this.staggerAccum = 0;
         this.sound.playEmberBlast();
         this.onPhase2();
-        this.onShake(0.75);
+        this.onShake(0.78);
         for (const m of this.emberMaterials) {
           m.emissiveIntensity = 5.5;
         }
@@ -162,12 +184,14 @@ export class BossGundyr implements LockableTarget {
         this.staggerAccum = 0;
         this.state = 'poiseBroken';
         this.stateTimer = 0;
-        this.onShake(0.45);
+        poiseBroken = true;
+        this.sound.playGuardClang();
+        this.onShake(0.60);
       }
 
-      return { hit: true, dmg };
+      return { hit: true, dmg, poiseBroken, killed };
     }
-    return { hit: false, dmg: 0 };
+    return { hit: false, dmg: 0, poiseBroken: false, killed: false };
   }
 
   public update(
@@ -179,6 +203,16 @@ export class BossGundyr implements LockableTarget {
   ): void {
     this.stateTimer += dt;
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
+
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      if (this.hitFlashTimer <= 0) {
+        for (const f of this.flashMaterials) {
+          f.mat.emissive.copy(f.origEmissive);
+          f.mat.emissiveIntensity = f.origIntensity;
+        }
+      }
+    }
 
     if (this.state === 'dead') {
       const t = Math.min(1, this.stateTimer / 1.4);

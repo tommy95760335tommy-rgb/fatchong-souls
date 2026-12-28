@@ -26,6 +26,8 @@ export class HollowEnemy implements LockableTarget {
 
   private torsoPivot: THREE.Object3D | null = null;
   private rightArmPivot: THREE.Object3D | null = null;
+  private flashMaterials: { mat: THREE.MeshStandardMaterial; origEmissive: THREE.Color; origIntensity: number }[] = [];
+  private hitFlashTimer = 0;
 
   constructor(
     public readonly id: string,
@@ -41,8 +43,20 @@ export class HollowEnemy implements LockableTarget {
 
     modelClone.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
+        const mesh = o as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const std = mesh.material as THREE.MeshStandardMaterial;
+        if (std && std.emissive && (!std.name || !std.name.includes('Eye'))) {
+          // Clone material per enemy instance so hit-flash only affects the struck Hollow!
+          const cloned = std.clone();
+          mesh.material = cloned;
+          this.flashMaterials.push({
+            mat: cloned,
+            origEmissive: cloned.emissive.clone(),
+            origIntensity: cloned.emissiveIntensity ?? 1,
+          });
+        }
       }
       if (o.name === 'Torso_Pivot') this.torsoPivot = o;
       if (o.name === 'RightArm_Pivot') this.rightArmPivot = o;
@@ -72,14 +86,19 @@ export class HollowEnemy implements LockableTarget {
     this.facingYaw = 0;
     this.lastHitSwingId = -1;
     this.attackCooldown = 0;
+    this.hitFlashTimer = 0;
+    for (const f of this.flashMaterials) {
+      f.mat.emissive.copy(f.origEmissive);
+      f.mat.emissiveIntensity = f.origIntensity;
+    }
     this.group.visible = true;
     this.group.position.copy(this.position);
     this.group.rotation.set(0, 0, 0);
   }
 
-  public checkPlayerHit(hitbox: PlayerAttackHitbox): boolean {
-    if (!this.isAlive() || !hitbox.active) return false;
-    if (this.lastHitSwingId === hitbox.swingId) return false;
+  public checkPlayerHit(hitbox: PlayerAttackHitbox): { hit: boolean; killed: boolean } {
+    if (!this.isAlive() || !hitbox.active) return { hit: false, killed: false };
+    if (this.lastHitSwingId === hitbox.swingId) return { hit: false, killed: false };
     const dx = this.position.x - hitbox.center.x;
     const dz = this.position.z - hitbox.center.z;
     const hitDist = this.radius + hitbox.radius;
@@ -87,16 +106,25 @@ export class HollowEnemy implements LockableTarget {
       this.lastHitSwingId = hitbox.swingId;
       this.hp = Math.max(0, this.hp - hitbox.damage);
       this.sound.playHitImpact(hitbox.heavy);
-      this.vfx.spawnHitSparks(this.position.clone().add(new THREE.Vector3(0, 1.2, 0)), hitbox.heavy);
 
-      // Push back
-      const kb = new THREE.Vector3(dx, 0, dz);
-      if (kb.lengthSq() > 0.001) {
-        kb.normalize();
-        this.position.addScaledVector(kb, hitbox.heavy ? 0.75 : 0.35);
+      // Visceral directional impact burst + armor hit-flash!
+      const hitDir = new THREE.Vector3(dx, 0, dz);
+      const hitPos = this.position.clone().add(new THREE.Vector3(0, 1.18, 0));
+      this.vfx.spawnMeleeImpact(hitPos, hitDir, hitbox.heavy);
+      this.hitFlashTimer = hitbox.heavy ? 0.16 : 0.12;
+      for (const f of this.flashMaterials) {
+        f.mat.emissive.setHex(hitbox.heavy ? 0xffaa44 : 0xffe4b8);
+        f.mat.emissiveIntensity = hitbox.heavy ? 1.85 : 1.35;
       }
 
-      if (this.hp <= 0) {
+      // Crisp knockback
+      if (hitDir.lengthSq() > 0.001) {
+        hitDir.normalize();
+        this.position.addScaledVector(hitDir, hitbox.heavy ? 0.92 : 0.45);
+      }
+
+      const killed = this.hp <= 0;
+      if (killed) {
         this.state = 'dead';
         this.stateTimer = 0;
         this.vfx.spawnBonfireBurst(this.position);
@@ -105,9 +133,9 @@ export class HollowEnemy implements LockableTarget {
         this.state = 'stagger';
         this.stateTimer = 0;
       }
-      return true;
+      return { hit: true, killed };
     }
-    return false;
+    return { hit: false, killed: false };
   }
 
   public update(
@@ -119,6 +147,16 @@ export class HollowEnemy implements LockableTarget {
   ): void {
     this.stateTimer += dt;
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
+
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      if (this.hitFlashTimer <= 0) {
+        for (const f of this.flashMaterials) {
+          f.mat.emissive.copy(f.origEmissive);
+          f.mat.emissiveIntensity = f.origIntensity;
+        }
+      }
+    }
 
     if (this.state === 'dead') {
       const t = Math.min(1, this.stateTimer / 0.8);
