@@ -266,4 +266,156 @@ export class SoundEngine {
     n.start(now);
     n.stop(now + 0.7);
   }
+
+  /** Crisp ringing metallic deflect + volcanic ash chime on Perfect Guard / Parry */
+  public playPerfectGuard(isBuckler = false): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const freqs = isBuckler ? [980, 1480, 2220, 3180] : [820, 1240, 1980, 2760];
+    freqs.forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.96, now + 0.42);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.24 / (1 + idx * 0.35), now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    });
+  }
+
+  /** Iconic Elden Ring golden chime when launching a Guard Counter */
+  public playGuardCounterChime(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 987.77, 1318.5];
+    notes.forEach((f, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + i * 0.03);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + i * 0.03);
+      g.gain.linearRampToValueAtTime(0.22 / (1 + i * 0.3), now + i * 0.03 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + i * 0.03);
+      osc.stop(now + 0.48);
+    });
+  }
+
+  /** Ethereal shimmering time-slip chime for Perfect Dodge */
+  public playPerfectDodge(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.22);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.35);
+  }
+
+  /** Deep resonant Elden Ring posture-break bell + low impact thud */
+  public playStanceBreak(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Deep bass thud
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(130, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.55);
+    const gSub = this.ctx.createGain();
+    gSub.gain.setValueAtTime(0.95, now);
+    gSub.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    sub.connect(gSub);
+    gSub.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.65);
+
+    // Resonant golden posture break chime
+    for (const f of [329.63, 493.88, 659.25]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.9);
+    }
+  }
+
+  /** Massive twin-stage Critical Riposte execution sound */
+  public playRiposteImpact(): void {
+    this.playHitImpact(true);
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime + 0.14;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.85, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.55);
+  }
+
+  public playSpellCast(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [740, 1110, 1480];
+    notes.forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.025;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.18, t + 0.24);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  public playSmithingAnvil(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    for (const f of [1180, 2140, 3420]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.52);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.56);
+    }
+  }
 }

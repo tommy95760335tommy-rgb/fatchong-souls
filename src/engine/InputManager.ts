@@ -4,6 +4,8 @@ export type BufferedAction =
   | 'heavyAttack'
   | 'weaponArt'
   | 'estus'
+  | 'useItem'
+  | 'cycleItem'
   | 'lockOn'
   | 'interact';
 
@@ -20,6 +22,7 @@ export class InputManager {
   private onToggleControls?: () => void;
   private onToggleGraphics?: () => void;
   private onToggleOutfit?: () => void;
+  private onOpenMenu?: () => void;
   private onPause?: () => void;
 
   constructor(
@@ -28,12 +31,14 @@ export class InputManager {
       onToggleControls?: () => void;
       onToggleGraphics?: () => void;
       onToggleOutfit?: () => void;
+      onOpenMenu?: () => void;
       onPause?: () => void;
     },
   ) {
     this.onToggleControls = callbacks.onToggleControls;
     this.onToggleGraphics = callbacks.onToggleGraphics;
     this.onToggleOutfit = callbacks.onToggleOutfit;
+    this.onOpenMenu = callbacks.onOpenMenu;
     this.onPause = callbacks.onPause;
     this.bindEvents();
   }
@@ -123,6 +128,11 @@ export class InputManager {
         this.onToggleOutfit?.();
         return;
       }
+      if ((e.code === 'Tab' || e.code === 'KeyI') && !e.repeat) {
+        e.preventDefault();
+        this.onOpenMenu?.();
+        return;
+      }
       if (e.code === 'Escape' && !e.repeat) {
         this.onPause?.();
         return;
@@ -134,6 +144,10 @@ export class InputManager {
           this.pushAction('roll');
         } else if (e.code === 'KeyR') {
           this.pushAction('estus');
+        } else if (e.code === 'KeyX') {
+          this.pushAction('useItem');
+        } else if (e.code === 'KeyZ') {
+          this.pushAction('cycleItem');
         } else if (e.code === 'KeyQ') {
           this.pushAction('lockOn');
         } else if (e.code === 'KeyE') {

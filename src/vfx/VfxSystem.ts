@@ -296,6 +296,89 @@ export class VfxSystem {
     this.spawn(p, v, Math.random() > 0.38 ? 0xff8224 : 0xffe07d, 0.82 + Math.random() * 0.45, 0.34, 0.03, 0.55, true, 0.95);
   }
 
+  public spawnPerfectGuardBurst(pos: THREE.Vector3, isBuckler = false): void {
+    this.impactFlashLight.position.copy(pos);
+    this.impactFlashPeak = isBuckler ? 16.0 : 12.0;
+    this.impactFlashLight.intensity = this.impactFlashPeak;
+    this.impactFlashLight.color.setHex(isBuckler ? 0xfff0c8 : 0xffd27a);
+    this.impactFlashTimer = 0.22;
+
+    this.spawn(pos.clone(), new THREE.Vector3(0, 0.2, 0), 0xffffff, 0.22, 2.3, 0.15, 0, true, 1.0);
+    for (let i = 0; i < (isBuckler ? 26 : 18); i++) {
+      const a = (i / (isBuckler ? 26 : 18)) * Math.PI * 2;
+      const spd = 4.2 + Math.random() * 4.5;
+      const v = new THREE.Vector3(Math.cos(a) * spd, 1.4 + Math.random() * 3.8, Math.sin(a) * spd);
+      const col = isBuckler && i % 2 === 0 ? 0xe6e0d6 : i % 3 === 0 ? 0xffffff : 0xffca5a;
+      this.spawn(pos, v, col, 0.36 + Math.random() * 0.24, isBuckler ? 0.62 : 0.42, 0.05, -6.5, !isBuckler || i % 2 === 1, 0.95);
+    }
+    this.spawnShockwave(new THREE.Vector3(pos.x, 0.25, pos.z), isBuckler ? 4.8 : 3.2, isBuckler ? 0xefe7d6 : 0xffd268, 0.42);
+  }
+
+  public spawnPerfectDodgeFlash(pos: THREE.Vector3): void {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const p = pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.5, 0.45 + Math.random() * 0.5, Math.sin(a) * 0.5));
+      const v = new THREE.Vector3(Math.cos(a) * 2.8, 1.0 + Math.random() * 1.8, Math.sin(a) * 2.8);
+      this.spawn(p, v, i % 2 === 0 ? 0xaef0ff : 0xffffff, 0.45, 0.46, 0.06, -1.2, true, 0.92);
+    }
+    this.spawnShockwave(new THREE.Vector3(pos.x, 0.18, pos.z), 3.4, 0x8be5ff, 0.36);
+  }
+
+  public spawnStanceBreakBurst(pos: THREE.Vector3): void {
+    this.impactFlashLight.position.copy(pos);
+    this.impactFlashPeak = 18.0;
+    this.impactFlashLight.intensity = this.impactFlashPeak;
+    this.impactFlashLight.color.setHex(0xffd25a);
+    this.impactFlashTimer = 0.28;
+
+    this.spawn(pos.clone(), new THREE.Vector3(0, 0.4, 0), 0xfff4c2, 0.34, 2.8, 0.2, 0, true, 1.0);
+    for (let i = 0; i < 28; i++) {
+      const v = new THREE.Vector3((Math.random() - 0.5) * 8.5, 2.0 + Math.random() * 5.2, (Math.random() - 0.5) * 8.5);
+      this.spawn(pos, v, i % 2 === 0 ? 0xffe488 : 0xff9b28, 0.55 + Math.random() * 0.3, 0.55, 0.04, -7.0, true, 1.0);
+    }
+    this.spawnShockwave(new THREE.Vector3(pos.x, 0.2, pos.z), 5.8, 0xffcc4d, 0.55);
+  }
+
+  public spawnRiposteExplosion(pos: THREE.Vector3): void {
+    this.impactFlashLight.position.copy(pos);
+    this.impactFlashPeak = 22.0;
+    this.impactFlashLight.intensity = this.impactFlashPeak;
+    this.impactFlashLight.color.setHex(0xff7824);
+    this.impactFlashTimer = 0.30;
+
+    this.spawn(pos.clone(), new THREE.Vector3(0, 0.5, 0), 0xfff8dc, 0.28, 3.2, 0.2, 0, true, 1.0);
+    for (let i = 0; i < 40; i++) {
+      const v = new THREE.Vector3((Math.random() - 0.5) * 11.0, 2.2 + Math.random() * 6.5, (Math.random() - 0.5) * 11.0);
+      const isBlood = i % 3 === 0;
+      this.spawn(
+        pos,
+        v,
+        isBlood ? 0xb51818 : i % 2 === 0 ? 0xffdb78 : 0xff621a,
+        0.5 + Math.random() * 0.35,
+        isBlood ? 0.65 : 0.62,
+        isBlood ? 1.05 : 0.05,
+        -10.0,
+        !isBlood,
+        0.95,
+      );
+    }
+    this.spawnShockwave(new THREE.Vector3(pos.x, 0.22, pos.z), 7.2, 0xff7824, 0.52);
+  }
+
+  public spawnSpellTrail(pos: THREE.Vector3, color: number): void {
+    this.spawn(
+      pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.22, (Math.random() - 0.5) * 0.22, (Math.random() - 0.5) * 0.22)),
+      new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.4 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8),
+      color,
+      0.34,
+      0.42,
+      0.04,
+      0.2,
+      true,
+      0.85,
+    );
+  }
+
   public update(dt: number, time: number): void {
     if (this.impactFlashTimer > 0) {
       this.impactFlashTimer = Math.max(0, this.impactFlashTimer - dt);

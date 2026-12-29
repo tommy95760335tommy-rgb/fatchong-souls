@@ -23,21 +23,39 @@ interface BannerEntry {
 export class AshenSanctumWorld {
   public readonly group = new THREE.Group();
   public readonly bonfirePos = new THREE.Vector3(-2.4, 0, 2.5);
+  public readonly bonfire2Pos = new THREE.Vector3(2.4, 0, -69.5);
   public readonly fogGatePos = new THREE.Vector3(0, 0, -25.2);
+  public readonly fogGate2Pos = new THREE.Vector3(0, 0, -91.5);
   public readonly bossSpawnPos = new THREE.Vector3(0, 0, -48.0);
+  public readonly boss2SpawnPos = new THREE.Vector3(0, 0, -113.5);
   public readonly arenaCenter = new THREE.Vector3(0, 0, -45.0);
   public readonly arenaRadius = 18.2;
+  public readonly arena2Center = new THREE.Vector3(0, 0, -110.0);
+  public readonly arena2Radius = 17.6;
 
   public bonfireLit = false;
+  public bonfire2Lit = false;
   public fogGateCleared = false;
+  public fogGate2Cleared = false;
 
   private readonly obstacles: CylinderObstacle[] = [];
   private readonly bonfireLight: THREE.PointLight;
   private readonly bonfireFlameMesh: THREE.Mesh;
   private readonly bonfireFlameMat: THREE.ShaderMaterial;
+  private readonly bonfire2Light: THREE.PointLight;
+  private readonly bonfire2FlameMesh: THREE.Mesh;
+  private readonly bonfire2FlameMat: THREE.ShaderMaterial;
   private readonly bossAmbientLight: THREE.PointLight;
+  private readonly boss2AmbientLight: THREE.PointLight;
   private readonly fogWallMesh: THREE.Mesh;
   private readonly fogWallMat: THREE.ShaderMaterial;
+  private readonly arena1ExitSealMesh: THREE.Mesh;
+  private readonly fogWall2Mesh: THREE.Mesh;
+  private readonly fogWall2Mat: THREE.ShaderMaterial;
+  private readonly bloodstainGroup: THREE.Group;
+  private readonly bloodstainCore: THREE.Mesh;
+  private readonly bloodstainRing: THREE.Mesh;
+  private readonly bloodstainLight: THREE.PointLight;
   private readonly skyMat: THREE.ShaderMaterial;
   private readonly groundMistMats: THREE.ShaderMaterial[] = [];
   private readonly godRayMats: THREE.ShaderMaterial[] = [];
@@ -53,13 +71,13 @@ export class AshenSanctumWorld {
   constructor(scene: THREE.Scene, bonfireModel: THREE.Object3D) {
     // Authentic Dark Souls 3 Cemetery of Ash / High Wall overcast ash-slate fog
     scene.background = new THREE.Color(0x16171a);
-    this.sceneFog = new THREE.FogExp2(0x1b1c1f, 0.0175);
+    this.sceneFog = new THREE.FogExp2(0x1b1c1f, 0.016);
     scene.fog = this.sceneFog;
 
     // 1. Ashen Eclipse Overcast Gothic Sky Dome (shifts to Darksign Eclipse in Boss Phase 2!)
     this.skyMat = this.createGothicSkyMaterial();
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(140, 36, 26), this.skyMat);
-    skyDome.position.set(0, -6, -24);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(195, 36, 26), this.skyMat);
+    skyDome.position.set(0, -6, -55);
     this.group.add(skyDome);
 
     // 2. Dark Souls 3 Moody Atmospheric Lighting Rig:
@@ -133,10 +151,10 @@ export class AshenSanctumWorld {
       side: THREE.DoubleSide,
     });
 
-    // Main weathered stone terrace floor
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(156, 176), groundMat);
+    // Main weathered stone terrace floor (covers Area 1 + Area 2 Inner Sanctum)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 260), groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, 0, -25);
+    ground.position.set(0, 0, -64);
     ground.receiveShadow = true;
     this.group.add(ground);
 
@@ -223,7 +241,11 @@ export class AshenSanctumWorld {
       [23.5, -40, 1.5],
       [-22.5, -56, 1.7],
       [22.5, -55, 1.6],
-      [0, -70, 1.95],
+      [-12.5, -74, 1.45],
+      [12.5, -78, 1.4],
+      [-23.0, -108, 1.65],
+      [23.0, -108, 1.65],
+      [0, -138, 2.05],
     ];
     for (const [tx, tz, sc] of treeCoords) {
       this.addWitheredTree(tx, tz, sc);
@@ -279,20 +301,23 @@ export class AshenSanctumWorld {
     arenaFloor.receiveShadow = true;
     this.group.add(arenaFloor);
 
-    // Carved ring of 14 towering Gothic Cathedral Columns + outer buttresses around Boss Arena
+    // Carved ring of 14 towering Gothic Cathedral Columns + outer buttresses around Boss Arena 1
     const colCount = 14;
     for (let i = 0; i < colCount; i++) {
       const a = (i / colCount) * Math.PI * 2;
       const cx = this.arenaCenter.x + Math.sin(a) * (this.arenaRadius + 0.4);
       const cz = this.arenaCenter.z + Math.cos(a) * (this.arenaRadius + 0.4);
-      if (cz > -28.5 && Math.abs(cx) < 4.5) continue;
+      const inNorthEntrance = cz > -28.5 && Math.abs(cx) < 4.5;
+      const inSouthExit = cz < -61.2 && Math.abs(cx) < 4.5;
+      if (inNorthEntrance || inSouthExit) continue;
       const h = 7.6 + (i % 3) * 2.1;
       this.addGothicColumn(cx, cz, 0.96, h);
       // Connect adjacent perimeter columns with weathered stone curtain walls
       const aNext = ((i + 1) / colCount) * Math.PI * 2;
       const nx = this.arenaCenter.x + Math.sin(aNext) * (this.arenaRadius + 0.75);
       const nz = this.arenaCenter.z + Math.cos(aNext) * (this.arenaRadius + 0.75);
-      if (!(nz > -28.5 && Math.abs(nx) < 4.5)) {
+      const nextInDoor = (nz > -28.5 && Math.abs(nx) < 4.5) || (nz < -61.2 && Math.abs(nx) < 4.5);
+      if (!nextInDoor) {
         const midX = (cx + nx) * 0.5;
         const midZ = (cz + nz) * 0.5;
         const segLen = Math.hypot(nx - cx, nz - cz);
@@ -306,7 +331,27 @@ export class AshenSanctumWorld {
       }
     }
 
-    // 4 Interior Cathedral Pillars + Hanging Banners + Arena Braziers
+    // Arena 1 Far Exit Archway -> Area 2 Inner Sanctum (sealed until Gundyr is defeated)
+    this.addGothicColumn(-4.2, -63.4, 1.08, 8.6);
+    this.addGothicColumn(4.2, -63.4, 1.08, 8.6);
+    const exitLintel = new THREE.Mesh(new THREE.BoxGeometry(10.6, 1.45, 2.0), this.stoneMat);
+    exitLintel.position.set(0, 8.5, -63.4);
+    this.group.add(exitLintel);
+    this.arena1ExitSealMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 7.8),
+      new THREE.MeshBasicMaterial({
+        color: 0xd98a38,
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.arena1ExitSealMesh.position.set(0, 3.9, -63.4);
+    this.group.add(this.arena1ExitSealMesh);
+
+    // 4 Interior Cathedral Pillars + Hanging Banners + Arena 1 Braziers
     const innerCols: [number, number][] = [
       [-9.5, -38.5],
       [9.5, -38.5],
@@ -321,19 +366,152 @@ export class AshenSanctumWorld {
     this.addFireBrazier(-13.5, -45.0, true);
     this.addFireBrazier(13.5, -45.0, true);
 
-    // Low-lying Drifting Ground Mist Planes (Cemetery & Boss Arena Floor!)
+    // =========================================================================
+    // PHASE 3 AREA 2: INNER SANCTUM CAUSEWAY (z = -64 to -91) & PALE MOON ARENA
+    // =========================================================================
+    const area2Zs = [-68.0, -75.0, -82.0, -88.5];
+    for (let idx = 0; idx < area2Zs.length; idx++) {
+      const z = area2Zs[idx];
+      for (const side of [-1, 1]) {
+        const px = side * 6.4;
+        const height = 6.2 + (idx % 2) * 1.1;
+        this.addGothicColumn(px, z, 0.76, height);
+        if (idx % 2 === 0) {
+          this.addHangingBanner(side * 5.65, 4.9, z, side * -Math.PI * 0.5, idx * 1.9 + side);
+        }
+        if (idx < area2Zs.length - 1) {
+          const midZ = (z + area2Zs[idx + 1]) * 0.5;
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.15, 7.0), this.stoneMat);
+          wall.position.set(side * 6.8, 0.56, midZ);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          this.group.add(wall);
+          this.addIronFenceSection(side * 6.8, 1.24, midZ, 6.4);
+        }
+      }
+      if (idx === 1 || idx === 2) {
+        this.addPointedGothicArch(z, 6.4, 6.1, idx === 1);
+      }
+    }
+    this.addFireBrazier(-4.9, -70.0, true);
+    this.addFireBrazier(4.9, -78.5, false);
+    this.addFireBrazier(-4.9, -87.0, true);
+    this.addFireBrazier(4.9, -87.0, false);
+
+    // Second Bonfire (Inner Sanctum Checkpoint at z = -69.5)
+    const bonfire2Model = bonfireModel.clone(true);
+    bonfire2Model.position.copy(this.bonfire2Pos);
+    this.group.add(bonfire2Model);
+    this.obstacles.push({ x: this.bonfire2Pos.x, z: this.bonfire2Pos.z, r: 1.05 });
+
+    this.bonfire2FlameMat = this.createFlameShaderMaterial(0xff5e12, 0xffdf7a);
+    this.bonfire2FlameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.42, 14, 8, true), this.bonfire2FlameMat);
+    this.bonfire2FlameMesh.position.set(this.bonfire2Pos.x, 0.90, this.bonfire2Pos.z);
+    this.bonfire2FlameMesh.scale.setScalar(0.45);
+    this.group.add(this.bonfire2FlameMesh);
+
+    this.bonfire2Light = new THREE.PointLight(0xff7e26, 2.2, 22, 1.32);
+    this.bonfire2Light.position.set(this.bonfire2Pos.x, 1.60, this.bonfire2Pos.z);
+    this.group.add(this.bonfire2Light);
+
+    // Second Fog Gate Portal (z = -91.5 -> Pale Moon Lord of Cinder)
+    this.addGothicColumn(-4.2, -91.5, 1.12, 9.2);
+    this.addGothicColumn(4.2, -91.5, 1.12, 9.2);
+    const lintel2 = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.65, 2.2), this.stoneMat);
+    lintel2.position.set(0, 9.1, -91.5);
+    this.group.add(lintel2);
+    this.addPortcullisTeeth(0, 7.55, -90.75, 6.8);
+
+    this.fogWall2Mat = this.createFogGateMaterial();
+    this.fogWall2Mesh = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 8.2), this.fogWall2Mat);
+    this.fogWall2Mesh.position.set(0, 4.1, -91.5);
+    this.group.add(this.fogWall2Mesh);
+
+    // Circular Boss Arena 2 (Center: (0, 0, -110.0), Radius: 17.6)
+    const arena2Floor = new THREE.Mesh(
+      new THREE.CylinderGeometry(this.arena2Radius + 0.7, this.arena2Radius + 1.2, 0.14, 56),
+      groundMat,
+    );
+    arena2Floor.position.set(this.arena2Center.x, 0.05, this.arena2Center.z);
+    arena2Floor.receiveShadow = true;
+    this.group.add(arena2Floor);
+
+    const colCount2 = 14;
+    for (let i = 0; i < colCount2; i++) {
+      const a = (i / colCount2) * Math.PI * 2;
+      const cx = this.arena2Center.x + Math.sin(a) * (this.arena2Radius + 0.4);
+      const cz = this.arena2Center.z + Math.cos(a) * (this.arena2Radius + 0.4);
+      if (cz > -94.2 && Math.abs(cx) < 4.5) continue;
+      this.addGothicColumn(cx, cz, 0.96, 8.2 + (i % 3) * 1.9);
+    }
+    this.addFireBrazier(-12.5, -110.0, false);
+    this.addFireBrazier(12.5, -110.0, false);
+
+    // Low-lying Drifting Ground Mist Planes
     this.addGroundMistLayer(0, 0.24, -6, 26, 36, 0.26, 1.0);
     this.addGroundMistLayer(0, 0.30, -45, 42, 42, 0.32, 1.6);
+    this.addGroundMistLayer(0, 0.30, -110, 40, 40, 0.34, 2.2);
 
-    // Volumetric-style Pale Eclipse God-Ray Shafts slanting down over the Bonfire & Boss Arena!
+    // Volumetric-style Pale Eclipse God-Ray Shafts
     this.addGodRayShaft(-1.2, 7.2, 2.2, 3.6, 16.5, 0.14);
     this.addGodRayShaft(0.5, 9.5, -13.0, 4.5, 19.0, 0.11);
     this.addGodRayShaft(0.0, 11.0, -45.5, 7.2, 24.0, 0.14);
+    this.addGodRayShaft(0.0, 11.5, -110.5, 7.4, 25.0, 0.16);
 
-    // Dramatic Boss Arena Central Lighting (shifts fiery crimson in Phase 2!)
+    // Boss Arena Ambient Lights
     this.bossAmbientLight = new THREE.PointLight(0xd98a42, 3.2, 40, 1.25);
     this.bossAmbientLight.position.set(0, 7.0, -46);
     this.group.add(this.bossAmbientLight);
+
+    this.boss2AmbientLight = new THREE.PointLight(0x52a8ff, 4.2, 42, 1.22);
+    this.boss2AmbientLight.position.set(0, 7.5, -110);
+    this.group.add(this.boss2AmbientLight);
+
+    // =========================================================================
+    // 3D BLOODSTAIN / DROPPED EMBER SOULS BEACON (Corpse Run Retrieval!)
+    // =========================================================================
+    this.bloodstainGroup = new THREE.Group();
+    this.bloodstainCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.36, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd668,
+        transparent: true,
+        opacity: 0.94,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.bloodstainCore.position.y = 1.05;
+    this.bloodstainRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.48, 0.78, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xffa638,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.bloodstainRing.rotation.x = -Math.PI / 2;
+    this.bloodstainRing.position.y = 0.08;
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.22, 4.6, 10, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xffc65c,
+        transparent: true,
+        opacity: 0.26,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    beam.position.y = 2.3;
+    this.bloodstainLight = new THREE.PointLight(0xffbe4d, 4.5, 14, 1.4);
+    this.bloodstainLight.position.y = 1.3;
+    this.bloodstainGroup.add(this.bloodstainCore, this.bloodstainRing, beam, this.bloodstainLight);
+    this.bloodstainGroup.visible = false;
+    this.group.add(this.bloodstainGroup);
 
     scene.add(this.group);
   }
@@ -1150,13 +1328,13 @@ export class AshenSanctumWorld {
   private addDistantCathedralSilhouettes(): void {
     const silMat = new THREE.MeshBasicMaterial({ color: 0x151619, fog: true });
     const towers: [number, number, number, number][] = [
-      [-34, -72, 5.4, 38],
-      [-22, -78, 4.2, 32],
-      [24, -76, 5.2, 40],
-      [36, -70, 4.8, 34],
-      [-12, -88, 3.8, 34],
-      [13, -86, 4.0, 36],
-      [0, -94, 7.4, 50],
+      [-38, -138, 5.8, 42],
+      [-24, -146, 4.4, 36],
+      [26, -144, 5.4, 44],
+      [40, -136, 5.0, 38],
+      [-14, -156, 4.0, 38],
+      [14, -154, 4.2, 40],
+      [0, -162, 8.0, 56],
     ];
     for (const [tx, tz, w, h] of towers) {
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), silMat);
@@ -1167,9 +1345,8 @@ export class AshenSanctumWorld {
       spire.rotation.y = Math.PI / 4;
       this.group.add(spire);
     }
-    // High Wall aqueduct bridge silhouette spanning behind the arena
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(74, 4.5, 3.2), silMat);
-    bridge.position.set(0, 16, -84);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(82, 4.8, 3.4), silMat);
+    bridge.position.set(0, 18, -150);
     this.group.add(bridge);
   }
 
@@ -1197,30 +1374,58 @@ export class AshenSanctumWorld {
     this.bonfireLit = true;
   }
 
-  public setBossPhase2Atmosphere(active: boolean): void {
+  public lightBonfire2(): void {
+    this.bonfire2Lit = true;
+  }
+
+  public setBloodstain(pos: { x: number; z: number } | null): void {
+    if (!pos) {
+      this.bloodstainGroup.visible = false;
+      return;
+    }
+    this.bloodstainGroup.position.set(pos.x, 0, pos.z);
+    this.bloodstainGroup.visible = true;
+  }
+
+  public setBossPhase2Atmosphere(active: boolean, isPaleMoon = false): void {
     this.skyMat.uniforms.uPhase2.value = active ? 1.0 : 0.0;
     if (active) {
-      this.sceneFog.color.setHex(0x231312);
-      this.bossAmbientLight.color.setHex(0xff3418);
-      this.bossAmbientLight.intensity = 6.5;
+      if (isPaleMoon) {
+        this.sceneFog.color.setHex(0x101c28);
+        this.boss2AmbientLight.color.setHex(0x3cbdff);
+        this.boss2AmbientLight.intensity = 7.5;
+      } else {
+        this.sceneFog.color.setHex(0x231312);
+        this.bossAmbientLight.color.setHex(0xff3418);
+        this.bossAmbientLight.intensity = 6.5;
+      }
     } else {
       this.sceneFog.color.setHex(0x1b1c1f);
       this.bossAmbientLight.color.setHex(0xd98a42);
       this.bossAmbientLight.intensity = 3.2;
+      this.boss2AmbientLight.color.setHex(0x52a8ff);
+      this.boss2AmbientLight.intensity = 4.2;
     }
   }
 
-  public update(time: number, bossFightActive: boolean): void {
+  public update(time: number, activeBossIndex: 0 | 1 | 2): void {
     this.skyMat.uniforms.uTime.value = time;
 
-    // Flicker bonfire flame & warm point light
+    // Flicker Bonfire 1
     const targetFlameScale = this.bonfireLit ? 1.08 : 0.44;
     this.bonfireFlameMesh.scale.lerp(new THREE.Vector3(targetFlameScale, targetFlameScale, targetFlameScale), 0.08);
     this.bonfireFlameMat.uniforms.uTime.value = time;
     this.bonfireFlameMat.uniforms.uStrength.value = this.bonfireLit ? 1.38 : 0.68;
-
     const baseIntensity = this.bonfireLit ? 7.8 : 2.3;
     this.bonfireLight.intensity = baseIntensity + Math.sin(time * 9.5) * 0.58 + Math.cos(time * 15.2) * 0.32;
+
+    // Flicker Bonfire 2
+    const targetFlameScale2 = this.bonfire2Lit ? 1.08 : 0.44;
+    this.bonfire2FlameMesh.scale.lerp(new THREE.Vector3(targetFlameScale2, targetFlameScale2, targetFlameScale2), 0.08);
+    this.bonfire2FlameMat.uniforms.uTime.value = time + 1.3;
+    this.bonfire2FlameMat.uniforms.uStrength.value = this.bonfire2Lit ? 1.38 : 0.68;
+    const baseIntensity2 = this.bonfire2Lit ? 7.8 : 2.3;
+    this.bonfire2Light.intensity = baseIntensity2 + Math.sin(time * 9.1) * 0.58 + Math.cos(time * 14.8) * 0.32;
 
     // Animate colonnade fire braziers
     for (const b of this.braziers) {
@@ -1243,35 +1448,92 @@ export class AshenSanctumWorld {
       g.uniforms.uTime.value = time;
     }
 
-    // Animated swirling mist Fog Gate
+    // Fog Gate 1 & Arena 1 Exit Seal (opens once Gundyr is defeated)
     this.fogWallMesh.visible = !this.fogGateCleared;
     if (this.fogWallMesh.visible) {
       this.fogWallMat.uniforms.uTime.value = time;
-      this.fogWallMat.uniforms.uIntensity.value = bossFightActive ? 1.05 : 0.82;
+      this.fogWallMat.uniforms.uIntensity.value = activeBossIndex === 1 ? 1.05 : 0.82;
+    }
+    this.arena1ExitSealMesh.visible = !this.fogGateCleared;
+
+    // Fog Gate 2 (Pale Moon Lord of Cinder)
+    this.fogWall2Mesh.visible = !this.fogGate2Cleared;
+    if (this.fogWall2Mesh.visible) {
+      this.fogWall2Mat.uniforms.uTime.value = time + 2.4;
+      this.fogWall2Mat.uniforms.uIntensity.value = activeBossIndex === 2 ? 1.08 : 0.86;
+    }
+
+    // Animate Bloodstain Beacon
+    if (this.bloodstainGroup.visible) {
+      this.bloodstainCore.rotation.y = time * 2.2;
+      this.bloodstainCore.position.y = 1.05 + Math.sin(time * 3.2) * 0.16;
+      this.bloodstainRing.rotation.z = time * 1.4;
+      this.bloodstainLight.intensity = 4.2 + Math.sin(time * 5.0) * 0.9;
     }
   }
 
-  public resolveCollision(pos: THREE.Vector3, radius: number, bossFightActive: boolean): void {
+  public resolveCollision(pos: THREE.Vector3, radius: number, activeBossIndex: 0 | 1 | 2): void {
     pos.y = 0;
 
-    if (pos.z < -26.0 || bossFightActive) {
+    if (activeBossIndex === 1) {
+      // Locked inside Boss 1 Arena
       const dx = pos.x - this.arenaCenter.x;
       const dz = pos.z - this.arenaCenter.z;
       const dist = Math.hypot(dx, dz);
       const maxR = this.arenaRadius - radius;
       if (dist > maxR && dist > 0.001) {
-        const inNorthDoor = !bossFightActive && this.fogGateCleared && pos.z > -28.5 && Math.abs(pos.x) < 3.2;
+        pos.x = this.arenaCenter.x + (dx / dist) * maxR;
+        pos.z = this.arenaCenter.z + (dz / dist) * maxR;
+      }
+      if (pos.z > -26.2) pos.z = -26.2;
+    } else if (activeBossIndex === 2) {
+      // Locked inside Boss 2 Arena
+      const dx = pos.x - this.arena2Center.x;
+      const dz = pos.z - this.arena2Center.z;
+      const dist = Math.hypot(dx, dz);
+      const maxR = this.arena2Radius - radius;
+      if (dist > maxR && dist > 0.001) {
+        pos.x = this.arena2Center.x + (dx / dist) * maxR;
+        pos.z = this.arena2Center.z + (dz / dist) * maxR;
+      }
+      if (pos.z > -92.4) pos.z = -92.4;
+    } else if (pos.z < -92.0) {
+      // Exploring Boss 2 Arena (after victory or before engage)
+      const dx = pos.x - this.arena2Center.x;
+      const dz = pos.z - this.arena2Center.z;
+      const dist = Math.hypot(dx, dz);
+      const maxR = this.arena2Radius - radius;
+      if (dist > maxR && dist > 0.001) {
+        const inNorthDoor = this.fogGate2Cleared && pos.z > -94.5 && Math.abs(pos.x) < 3.4;
         if (!inNorthDoor) {
+          pos.x = this.arena2Center.x + (dx / dist) * maxR;
+          pos.z = this.arena2Center.z + (dz / dist) * maxR;
+        }
+      }
+    } else if (pos.z < -63.0) {
+      // Exploring Area 2 Causeway (z = -63.0 to -91.5)
+      pos.x = THREE.MathUtils.clamp(pos.x, -5.8 + radius, 5.8 - radius);
+      const minZ = this.fogGate2Cleared ? -94.0 : -90.6 + radius;
+      pos.z = THREE.MathUtils.clamp(pos.z, minZ, -62.5);
+    } else if (pos.z < -26.0) {
+      // Exploring Boss 1 Arena
+      const dx = pos.x - this.arenaCenter.x;
+      const dz = pos.z - this.arenaCenter.z;
+      const dist = Math.hypot(dx, dz);
+      const maxR = this.arenaRadius - radius;
+      if (dist > maxR && dist > 0.001) {
+        const inNorthDoor = this.fogGateCleared && pos.z > -28.8 && Math.abs(pos.x) < 3.4;
+        const inSouthDoor = this.fogGateCleared && pos.z < -61.2 && Math.abs(pos.x) < 3.4;
+        if (!inNorthDoor && !inSouthDoor) {
           pos.x = this.arenaCenter.x + (dx / dist) * maxR;
           pos.z = this.arenaCenter.z + (dz / dist) * maxR;
         }
       }
-      if (bossFightActive && pos.z > -26.2) {
-        pos.z = -26.2;
-      }
     } else {
+      // Exploring Area 1 Causeway (z = 13.6 down to -25.2)
       pos.x = THREE.MathUtils.clamp(pos.x, -5.8 + radius, 5.8 - radius);
-      pos.z = THREE.MathUtils.clamp(pos.z, -24.4 + radius, 13.6 - radius);
+      const minZ = this.fogGateCleared ? -28.0 : -24.4 + radius;
+      pos.z = THREE.MathUtils.clamp(pos.z, minZ, 13.6 - radius);
     }
 
     for (const obs of this.obstacles) {
